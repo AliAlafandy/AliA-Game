@@ -67,6 +67,14 @@ class PlayState extends GameState
 	public static var saveSlot:Int = 0;
 	public static var noSave:Bool = true;
 
+	/** Set by the level editor's PLAY button; act clear / BACKSPACE then return to the editor. */
+	public static var fromEditor:Bool = false;
+	/** Every level has this many acts: act 1 -> act 2 -> next level's act 1. */
+	public static inline var MAX_ACTS:Int = 2;
+	private static var carryPending:Bool = false;
+	private static var carryScore:Int = 0;
+	private static var carryLives:Int = 3;
+
 	private var elapsedTime:Float = 0;
 	private var rpcTimer:Float = 0;
 	private var netUpdateTimer:Float = 0;
@@ -97,6 +105,15 @@ class PlayState extends GameState
 	private var livesHud:FlxText;
 	private var stageCompletionStarted:Bool = false;
 	private var worldWidth:Float = 1920;
+
+	private var goalSprite:FlxSprite;
+	private var clearGroup:FlxTypedGroup<FlxText>;
+	private var clearTimer:Float = 0;
+	private var clearShown:Bool = false;
+	private var clearProceeded:Bool = false;
+	private var clearTotal:Int = 0;
+	private var titleCard:FlxText;
+	private var titleCardTimer:Float = 0;
 
 	public var timer:FlxText;
 	public var score:FlxText;
@@ -129,6 +146,14 @@ class PlayState extends GameState
 	override public function create():Void
 	{
 		super.create();
+
+		// Score and lives carry over between acts / levels.
+		if (carryPending)
+		{
+			scoreValue = carryScore;
+			lives = carryLives;
+			carryPending = false;
+		}
 
 		debugGroup = new FlxTypedGroup<FlxText>();
 		add(debugGroup);
@@ -167,6 +192,8 @@ class PlayState extends GameState
 		groundSegments = new FlxTypedGroup<FlxSprite>();
 		add(groundSegments);
 
+		var hasPlatforms:Bool = levelData.platforms != null && levelData.platforms.length > 0;
+
 		if (packedFloor != null) {
 			packedFloor.immovable = true;
 			packedFloor.allowCollisions = FlxDirectionFlags.UP; 
@@ -174,14 +201,42 @@ class PlayState extends GameState
 			groundSegments.add(packedFloor);
 			testGround = packedFloor;
 			worldWidth = Math.max(worldWidth, packedFloor.width);
-		} else if (!StageData.loadedFromEllawy) {
-			// Legacy BIN levels without an explicit ground layer retain their old floor.
+		} else if (!hasPlatforms) {
+			// No ground layer and no platforms: keep a safety floor so the player can never fall forever.
 			var floor = new FlxSprite(0, groundY);
 			floor.makeGraphic(Std.int(worldWidth), 24, FlxColor.TRANSPARENT);
 			floor.immovable = true;
 			floor.allowCollisions = FlxDirectionFlags.UP;
 			groundSegments.add(floor);
 			testGround = floor;
+		}
+
+		// One-way platform blocks placed by the level editor (solid from above only).
+		if (hasPlatforms)
+		{
+			for (block in levelData.platforms)
+			{
+				var bw:Int = Std.int(Math.max(1, block.w));
+				var bh:Int = Std.int(Math.max(1, block.h));
+				var solid = new FlxSprite(block.x, block.y);
+				solid.makeGraphic(bw, bh, 0xFF2F6B3A);
+				solid.immovable = true;
+				solid.allowCollisions = FlxDirectionFlags.UP;
+				groundSegments.add(solid);
+
+				var lip = new FlxSprite(block.x, block.y);
+				lip.makeGraphic(bw, Std.int(Math.min(6, bh)), 0xFF5BBF6A);
+				add(lip); // visual only, not part of the collision group
+			}
+		}
+
+		// Goal post that ends the act.
+		if (levelData.goalX >= 0)
+		{
+			var goalTop:Float = levelData.goalY >= 0 ? levelData.goalY : groundY - LevelBin.GOAL_H;
+			goalSprite = new FlxSprite(levelData.goalX, goalTop);
+			goalSprite.makeGraphic(LevelBin.GOAL_W, LevelBin.GOAL_H, 0xFFE04040);
+			add(goalSprite);
 		}
 
 		var characterName:String = CharacterState.selectedCharacter;
@@ -260,7 +315,7 @@ class PlayState extends GameState
 		flash.cameras = [FlxG.camera];
 		debugGroup.add(flash);
 
-		livesHud = new FlxText(16, FlxG.height - 28, 150, "LIVES  x 3", 14);
+		livesHud = new FlxText(16, FlxG.height - 28, 150, "Ali.A x 3", 14);
 		livesHud.setFormat(null, 14, FlxColor.WHITE, LEFT, OUTLINE, FlxColor.BLACK);
 		livesHud.scrollFactor.set(0, 0);
 		livesHud.cameras = [FlxG.camera];
@@ -285,6 +340,22 @@ class PlayState extends GameState
 		boostLabel.cameras = [FlxG.camera];
 		debugGroup.add(boostLabel);
 		updateBoostHud();
+
+		// "<STAGE> ZONE / ACT n" title card, fades out after a moment.
+		titleCard = new FlxText(0, FlxG.height * 0.35, FlxG.width, curStage.toUpperCase() + " ZONE\nACT " + StageData.currentAct, 36);
+		titleCard.setFormat(null, 36, FlxColor.WHITE, CENTER, OUTLINE, FlxColor.BLACK);
+		titleCard.scrollFactor.set(0, 0);
+		titleCard.cameras = [FlxG.camera];
+		add(titleCard);
+
+		if (fromEditor)
+		{
+			var hint = new FlxText(0, FlxG.height - 24, FlxG.width, "TEST MODE  -  BACKSPACE: back to editor", 12);
+			hint.setFormat(null, 12, FlxColor.LIME, CENTER, OUTLINE, FlxColor.BLACK);
+			hint.scrollFactor.set(0, 0);
+			hint.cameras = [FlxG.camera];
+			add(hint);
+		}
 
 		flashGroup = new FlxTypedGroup<FlxSprite>();
 		add(flashGroup);
@@ -378,19 +449,106 @@ class PlayState extends GameState
 		#end
 	}
 
-	private function completeCurrentAct():Void
+	// ------------------------------------------------------------------
+	// Act flow: act 1 -> act 2 -> next level's act 1 (Sonic style)
+	// ------------------------------------------------------------------
+
+	private function beginActClear():Void
 	{
+		if (stageCompletionStarted) return;
 		stageCompletionStarted = true;
-		if (StageData.currentAct == 1)
+		clearTimer = 0;
+	}
+
+	private function updateActClear(elapsed:Float):Void
+	{
+		clearTimer += elapsed;
+		if (goalSprite != null && !clearShown)
+			goalSprite.scale.x = Math.max(0.08, Math.abs(Math.cos(clearTimer * 9)));
+		if (!clearShown && clearTimer >= 1.2) showActClear();
+		if (clearTimer >= 5.0) proceedAfterAct();
+	}
+
+	private function getTimeBonus(seconds:Int):Int
+	{
+		if (seconds < 30) return 50000;
+		if (seconds < 45) return 10000;
+		if (seconds < 60) return 5000;
+		if (seconds < 90) return 4000;
+		if (seconds < 120) return 3000;
+		if (seconds < 180) return 2000;
+		if (seconds < 240) return 1000;
+		if (seconds < 300) return 500;
+		return 0;
+	}
+
+	private function showActClear():Void
+	{
+		clearShown = true;
+		if (goalSprite != null)
 		{
-			// Act 2 is the second half of the same level. If Act2.bin exists,
-			// StageData loads its directory metadata; otherwise the main level
-			// BIN remains the shared visual layout.
-			StageData.currentAct = 2;
-			StageData.loadDirectory(curStage, 2);
+			goalSprite.scale.x = 1;
+			goalSprite.color = 0xFF40C060;
+		}
+
+		var timeBonus:Int = getTimeBonus(Std.int(elapsedTime));
+		var ringBonus:Int = flashCount * 100;
+		clearTotal = timeBonus + ringBonus;
+		scoreValue += clearTotal;
+
+		var lines:Array<String> = [
+			curStage.toUpperCase() + " ZONE",
+			"ACT " + StageData.currentAct + " CLEAR",
+			"TIME BONUS    " + timeBonus,
+			"RING BONUS    " + ringBonus,
+			"TOTAL         " + clearTotal
+		];
+
+		clearGroup = new FlxTypedGroup<FlxText>();
+		add(clearGroup);
+		var lineY:Float = FlxG.height * 0.28;
+		for (i in 0...lines.length)
+		{
+			var big:Bool = i < 2;
+			var size:Int = big ? 32 : 20;
+			var text = new FlxText(0, lineY, FlxG.width, lines[i], size);
+			text.setFormat(null, size, i == 1 ? FlxColor.YELLOW : FlxColor.WHITE, CENTER, OUTLINE, FlxColor.BLACK);
+			text.scrollFactor.set(0, 0);
+			text.cameras = [FlxG.camera];
+			clearGroup.add(text);
+			lineY += big ? 46 : 32;
+		}
+	}
+
+	private function returnToEditor():Void
+	{
+		fromEditor = false;
+		GameState.switchState(new states.editors.LevelEditorState(curStage, StageData.currentAct));
+	}
+
+	private function proceedAfterAct():Void
+	{
+		if (clearProceeded) return;
+		clearProceeded = true;
+
+		if (fromEditor)
+		{
+			returnToEditor();
+			return;
+		}
+
+		carryScore = scoreValue;
+		carryLives = lives;
+		carryPending = true;
+
+		if (StageData.currentAct < MAX_ACTS)
+		{
+			StageData.currentAct += 1;
+			StageData.loadDirectory(curStage, StageData.currentAct);
 			FlxG.switchState(new PlayState());
 			return;
 		}
+
 		var nextName = levelData != null ? levelData.nextStage : "";
 		if (nextName == null || nextName.length == 0) nextName = StageData.getNextStageName(curStage);
 		if (nextName != null && nextName.length > 0)
@@ -399,6 +557,13 @@ class PlayState extends GameState
 			StageData.currentAct = 1;
 			StageData.loadDirectory(curStage, 1);
 			FlxG.switchState(new PlayState());
+		}
+		else
+		{
+			// Last level: back to the menu instead of soft-locking.
+			carryPending = false;
+			StageData.currentAct = 1;
+			GameState.switchState(new MenuState());
 		}
 	}
 
@@ -597,8 +762,33 @@ class PlayState extends GameState
 		if (!paused && player != null && flashGroup != null)
 			FlxG.overlap(player, flashGroup, collectFlash);
 
-		if (!paused && player != null && !stageCompletionStarted && player.x >= (worldWidth - player.width - 8))
-			completeCurrentAct();
+		// Reaching the goal post (or the level edge if there is none) clears the act.
+		if (!paused && player != null && !stageCompletionStarted)
+		{
+			var reachedGoal:Bool = goalSprite != null
+				? (player.x + player.width * 0.5 >= goalSprite.x)
+				: (player.x >= (worldWidth - player.width - 8));
+			if (reachedGoal) beginActClear();
+		}
+		if (!paused && stageCompletionStarted) updateActClear(elapsed);
+
+		if (titleCard != null)
+		{
+			titleCardTimer += elapsed;
+			if (titleCardTimer > 1.6) titleCard.alpha = Math.max(0, 1 - (titleCardTimer - 1.6) / 0.6);
+			if (titleCard.alpha <= 0)
+			{
+				remove(titleCard, true);
+				titleCard.destroy();
+				titleCard = null;
+			}
+		}
+
+		if (fromEditor && !paused && FlxG.keys.justPressed.BACKSPACE)
+		{
+			returnToEditor();
+			return;
+		}
 
 		#if DISCORD_ALLOWED
 		if (rpcTimer >= 1)
@@ -664,6 +854,7 @@ class PlayState extends GameState
 		var rightPressed:Bool = FlxG.keys.pressed.RIGHT || FlxG.keys.pressed.D;
 		
 		var jumpPressed:Bool = FlxG.keys.justPressed.SPACE || FlxG.keys.justPressed.Z;
+		var jumpHeld:Bool = FlxG.keys.pressed.SPACE || FlxG.keys.pressed.Z;
 		var powerPressed:Bool = FlxG.keys.pressed.X || FlxG.keys.pressed.SHIFT;
 		
 		var upPressed:Bool = FlxG.keys.pressed.UP || FlxG.keys.pressed.W;
@@ -676,10 +867,19 @@ class PlayState extends GameState
 			rightPressed = rightPressed || customDPad.buttonRight.justPressed || customDPad.buttonRight.pressed;
 			upPressed = upPressed || customDPad.buttonUp.justPressed || customDPad.buttonUp.pressed;
 			downPressed = downPressed || customDPad.buttonDown.justPressed || customDPad.buttonDown.pressed;
-			jumpPressed = jumpPressed || customDPad.jumpButton.justPressed || customDPad.jumpButton.pressed;
+			// Sonic needs a fresh press (spin dash revs, jump), so only justPressed counts as a press.
+			jumpPressed = jumpPressed || customDPad.jumpButton.justPressed;
+			jumpHeld = jumpHeld || customDPad.jumpButton.pressed;
 			powerPressed = powerPressed || customDPad.powerButton.justPressed || customDPad.powerButton.pressed;
 		}
 		#end
+
+		// After touching the goal post: walk off, then stand still while the results show.
+		if (stageCompletionStarted)
+		{
+			player.moveCharacter(clearShown ? 0 : 1, false, false, false, false, false);
+			return;
+		}
 
 		var direction:Float = 0;
 
@@ -708,7 +908,7 @@ class PlayState extends GameState
 			FlxG.camera.follow(player, LOCKON, 0.05);
 		}
 
-		player.moveCharacter(direction, jumpPressed, upPressed, downPressed, powerPressed);
+		player.moveCharacter(direction, jumpPressed, upPressed, downPressed, powerPressed, jumpHeld);
 	}
 
 	private function updateOnlineMode(elapsed:Float):Void
