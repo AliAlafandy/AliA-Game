@@ -22,11 +22,10 @@ using StringTools;
 /**
  * Stage and level asset access.
  *
- * Each level uses one Ellawy source file:
- * assets/levels/<LevelName>/<LevelName>.ellawy
- * External PNGs are referenced by path and are never embedded in level files.
+ * Act 1: assets/levels/<LevelName>/<LevelName>.ellawy
+ * Act N (N > 1): assets/levels/<LevelName>/<LevelName>_Act<N>.ellawy
+ * A missing act file falls back to the Act 1 layout.
  * Legacy .bin level documents are read only when no .ellawy file exists.
- * Act<act>.bin remains legacy act metadata.
  */
 class StageData
 {
@@ -37,6 +36,9 @@ class StageData
 	public static var hasPackedLevelAssets:Bool = false;
 	public static var hasLoadedLevelImages:Bool = false;
 	public static var loadedFromEllawy:Bool = false;
+
+	/** Stage progression order; a level's nextStage can override this. */
+	public static var stageOrder:Array<String> = ["ATown", "Neon", "Nature", "Wet", "Water", "Desert", "Mountain", "Fire", "Air", "Space", "Doom", "Flash", "Special", "Test"];
 
 	public static function loadDirectory(stageName:String, act:Int = 1):Void
 	{
@@ -76,14 +78,13 @@ class StageData
 		return Paths.getSharedPath(relative);
 	}
 
-	/** Stage progression order; a level's nextStage in its BIN can override this. */
 	public static function getNextStageName(stageName:String):String
 	{
-		var order = ["ATown", "Neon", "Nature", "Wet", "Water", "Desert", "Mountain", "Fire", "Air", "Space", "Doom", "Flash", "Special", "Test"];
-		var index = order.indexOf(stageName);
-		if (index < 0 || index + 1 >= order.length) return "";
-		return order[index + 1];
+		var index = stageOrder.indexOf(stageName);
+		if (index < 0 || index + 1 >= stageOrder.length) return "";
+		return stageOrder[index + 1];
 	}
+
 	private static inline function field(data:Dynamic, name:String, fallback:Dynamic):Dynamic
 	{
 		if (data == null || !Reflect.hasField(data, name)) return fallback;
@@ -91,19 +92,72 @@ class StageData
 		return value == null ? fallback : value;
 	}
 
-	public static function hasEllawyLevelFile(stage:String):Bool
+	/** File name (without extension) of a level's act file. Act 1 keeps the plain level name. */
+	public static function levelFileName(stage:String, act:Int):String
 	{
-		var path = StageData.getLevelAssetPath(stage, StageData.currentAct, stage + ".ellawy");
+		return act <= 1 ? stage : stage + "_Act" + act;
+	}
+
+	public static function ellawyFileExists(stage:String, fileName:String):Bool
+	{
+		var path = getLevelAssetPath(stage, currentAct, fileName + ".ellawy");
 		#if sys
 		if (FileSystem.exists(path)) return true;
 		#end
 		return Assets.exists(path);
 	}
 
+	/** The act file if it exists, otherwise the shared (Act 1) level file name. */
+	public static function resolveLevelFileName(stage:String, act:Int):String
+	{
+		var file = levelFileName(stage, act);
+		if (act > 1 && !ellawyFileExists(stage, file)) return stage;
+		return file;
+	}
+
+	/** Every level folder found in assets/mods, ordered by stage progression. */
+	public static function listLevels():Array<String>
+	{
+		var result:Array<String> = [];
+		#if sys
+		try
+		{
+			var dirs:Array<String> = [Paths.getSharedPath("levels")];
+			#if MODS_ALLOWED
+			dirs.push(Paths.modFolders("levels"));
+			#end
+			for (dir in dirs)
+			{
+				if (!FileSystem.exists(dir) || !FileSystem.isDirectory(dir)) continue;
+				for (entry in FileSystem.readDirectory(dir))
+					if (FileSystem.isDirectory(dir + "/" + entry) && result.indexOf(entry) < 0) result.push(entry);
+			}
+		}
+		catch (e:Dynamic) {}
+		#end
+		if (result.length == 0) result = stageOrder.copy();
+		result.sort(function(a:String, b:String):Int
+		{
+			var ia = stageOrder.indexOf(a);
+			var ib = stageOrder.indexOf(b);
+			if (ia < 0) ia = 9999;
+			if (ib < 0) ib = 9999;
+			if (ia != ib) return ia - ib;
+			return a < b ? -1 : (a > b ? 1 : 0);
+		});
+		return result;
+	}
+
+	public static function hasEllawyLevelFile(stage:String):Bool
+	{
+		return ellawyFileExists(stage, resolveLevelFileName(stage, currentAct));
+	}
+
 	public static function loadEllawyLevel(stage:String):LevelBin
 	{
-		var relative = "levels/" + stage + "/" + stage + ".ellawy";
-		var path = StageData.getLevelAssetPath(stage, StageData.currentAct, stage + ".ellawy");
+		var fileName = resolveLevelFileName(stage, currentAct);
+		var relative = "levels/" + stage + "/" + fileName + ".ellawy";
+		var path = StageData.getLevelAssetPath(stage, StageData.currentAct, fileName + ".ellawy");
 		var source:String = null;
 		try
 		{
@@ -139,6 +193,12 @@ class StageData
 			var player = field(raw, "player", null);
 			result.playerX = Std.int(field(player, "x", 160));
 			result.playerY = Std.int(field(player, "y", -1));
+			var goal = field(raw, "goal", null);
+			if (goal != null)
+			{
+				result.goalX = Std.int(field(goal, "x", -1));
+				result.goalY = Std.int(field(goal, "y", -1));
+			}
 			var backgrounds:Array<Dynamic> = cast field(raw, "backgrounds", []);
 			if (backgrounds != null) for (item in backgrounds)
 				result.backgrounds.push({
@@ -153,11 +213,16 @@ class StageData
 
 			var items:Array<Dynamic> = cast field(raw, "items", []);
 			if (items != null) for (item in items) result.flashes.push({x:Std.int(field(item, "x", 0)), y:Std.int(field(item, "y", 0)), value:Std.int(field(item, "value", 1))});
+
+			var platforms:Array<Dynamic> = cast field(raw, "platforms", []);
+			if (platforms != null) for (item in platforms)
+				result.platforms.push({x:Std.int(field(item, "x", 0)), y:Std.int(field(item, "y", 0)), w:Std.int(field(item, "w", 64)), h:Std.int(field(item, "h", 32))});
 			return result;
 		}
 		catch (e:Dynamic) { trace("[StageData] Could not parse Ellawy level " + stage + ": " + Std.string(e)); }
 		return null;
 	}
+
 	public static function getStageFile(stageName:String, act:Int):BINValue
 	{
 		var relative = "levels/" + stageName + "/Act" + act + ".bin";
@@ -259,9 +324,21 @@ typedef LevelFlashData =
 	var value:Int;
 }
 
+/** One-way solid block (solid from above only), placed by the level editor. */
+typedef LevelPlatformData =
+{
+	var x:Int;
+	var y:Int;
+	var w:Int;
+	var h:Int;
+}
+
 
 class LevelBin
 {
+	public static inline var GOAL_W:Int = 24;
+	public static inline var GOAL_H:Int = 96;
+
 	public function new() {}
 
 	public var name:String = "NewLevel";
@@ -271,12 +348,30 @@ class LevelBin
 	public var music:String = "";
 	public var playerX:Int = 500;
 	public var playerY:Int = -1;
+	public var goalX:Int = -1;
+	public var goalY:Int = -1;
 	public var cameraZoom:Int = 1000;
 	public var cameraDeadzoneWidth:Int = 200;
 	public var cameraDeadzoneHeight:Int = 200;
 	public var nextStage:String = "";
 	public var backgrounds:Array<LevelBackgroundData> = [];
 	public var flashes:Array<LevelFlashData> = [];
+	public var platforms:Array<LevelPlatformData> = [];
+
+	/** Deep copy (used by the editor's undo/redo). */
+	public function clone():LevelBin
+	{
+		var c = new LevelBin();
+		c.name = name; c.stage = stage; c.groundY = groundY; c.worldWidth = worldWidth; c.music = music;
+		c.playerX = playerX; c.playerY = playerY; c.goalX = goalX; c.goalY = goalY;
+		c.cameraZoom = cameraZoom; c.cameraDeadzoneWidth = cameraDeadzoneWidth; c.cameraDeadzoneHeight = cameraDeadzoneHeight;
+		c.nextStage = nextStage;
+		for (b in backgrounds)
+			c.backgrounds.push({image:b.image, x:b.x, y:b.y, scrollX:b.scrollX, scrollY:b.scrollY, scaleX:b.scaleX, scaleY:b.scaleY, isGround:b.isGround, isMultiple:b.isMultiple, multipleCount:b.multipleCount});
+		for (f in flashes) c.flashes.push({x:f.x, y:f.y, value:f.value});
+		for (p in platforms) c.platforms.push({x:p.x, y:p.y, w:p.w, h:p.h});
+		return c;
+	}
 
 	public static function load(stage:String):LevelBin
 	{
@@ -367,4 +462,3 @@ class LevelBin
 		}
 	}
 }
-
