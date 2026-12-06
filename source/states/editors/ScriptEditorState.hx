@@ -308,7 +308,7 @@ class ScriptEditorState extends GameState
             isFocused = true;
         });
         dialog.onCancel.add(function() status.text = "Open cancelled.");
-        var filter:String = "*.ellawy";
+        var filter:String = "ellawy";
         dialog.open(filter, null, "Open Ellawy Script");
         #end
     }
@@ -342,7 +342,7 @@ class ScriptEditorState extends GameState
             } else status.text = "Save cancelled.";
         });
         dialog.onCancel.add(function() status.text = "Save cancelled.");
-        var filter:String = "*.ellawy";
+        var filter:String = "ellawy";
         dialog.save(Bytes.ofString(source), filter, defaultName, "Save Ellawy Script");
         #end
     }
