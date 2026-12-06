@@ -678,7 +678,6 @@ class Player extends FlxSprite
 	{
 	    if (followTarget == null) return;
 	    if (partnerJumpCooldown > 0) partnerJumpCooldown -= elapsed;
-	
 	    var myCenterX:Float = x + width * 0.5;
 	    var targetCenterX:Float = followTarget.x + followTarget.width * 0.5;
 	    var centerDiff:Float = targetCenterX - myCenterX;
@@ -690,19 +689,31 @@ class Player extends FlxSprite
 	        partnerCommittedSide = followTarget.velocity.x > 0 ? -1 : 1;
 	    else if (partnerCommittedSide == 0)
 	        partnerCommittedSide = centerDiff > 0 ? -1 : 1;
-	    if (isOnGround && followTarget.lastUpPressed) partnerLookUpTimer += elapsed;
-	    else partnerLookUpTimer = 0;
-	    if (isOnGround && followTarget.lastDownPressed && !followTarget.isSpindashing) partnerLookDownTimer += elapsed;
-	    else partnerLookDownTimer = 0;
-	    if (partnerLookUpTimer >= PARTNER_LOOK_DELAY) { partnerLookUpHold = PARTNER_LOOK_MIN_HOLD; partnerLookUpTimer = 0; }
-	    if (partnerLookDownTimer >= PARTNER_LOOK_DELAY) { partnerLookDownHold = PARTNER_LOOK_MIN_HOLD; partnerLookDownTimer = 0; }
+	    var targetStationary:Bool = Math.abs(followTarget.velocity.x) < 10;
+	    if (isOnGround && followTarget.lastUpPressed && targetStationary) 
+	        partnerLookUpTimer += elapsed;
+	    else 
+	        partnerLookUpTimer = 0;
+	    if (isOnGround && followTarget.lastDownPressed && !followTarget.isSpindashing && targetStationary) 
+	        partnerLookDownTimer += elapsed;
+	    else 
+	        partnerLookDownTimer = 0;
+	    if (partnerLookUpTimer >= PARTNER_LOOK_DELAY) 
+	    { 
+	        partnerLookUpHold = PARTNER_LOOK_MIN_HOLD; 
+	        partnerLookUpTimer = 0; 
+	    }
+	    if (partnerLookDownTimer >= PARTNER_LOOK_DELAY) 
+	    { 
+	        partnerLookDownHold = PARTNER_LOOK_MIN_HOLD; 
+	        partnerLookDownTimer = 0; 
+	    }
 	    if (partnerLookUpHold > 0) partnerLookUpHold -= elapsed;
 	    if (partnerLookDownHold > 0) partnerLookDownHold -= elapsed;
 	    var targetSpindashing:Bool = followTarget.isSpindashing;
 	    if (targetSpindashing && !partnerWasSpindashing && isOnGround)
 	        partnerSpindashDelay = PARTNER_SPINDASH_REACT;
 	    partnerWasSpindashing = targetSpindashing;
-	
 	    if (partnerSpindashDelay > 0)
 	    {
 	        partnerSpindashDelay -= elapsed;
@@ -723,8 +734,8 @@ class Player extends FlxSprite
 	            spindashCharge = Std.int(spindashPower);
 	        }
 	    }
-	
-	    var mirroringLook:Bool = (partnerLookUpHold > 0 || partnerLookDownHold > 0) && isOnGround;
+		
+	    var mirroringLook:Bool = (partnerLookUpHold > 0 || partnerLookDownHold > 0) && isOnGround && !isSpindashing;
 	    var idealX:Float = followTarget.x + partnerCommittedSide * partnerFollowDistance;
 	    var diffX:Float = idealX - x;
 	    var minGap:Float = (width + followTarget.width) * 0.5 + 8;
@@ -764,18 +775,25 @@ class Player extends FlxSprite
 	
 	    var heightDiff:Float = y - followTarget.y;
 	    var targetInAir:Bool = !followTarget.grounded && !followTarget.isTouching(FlxDirectionFlags.FLOOR);
+	    var playerJustJumped:Bool = followTarget.isJumping && followTarget.hasJumped;
+	    
 	    if (isOnGround && partnerJumpCooldown <= 0 && !isSpindashing
-	        && (targetInAir || heightDiff < -80)
+	        && (targetInAir || playerJustJumped || heightDiff < -80)
 	        && Math.abs(centerDiff) < 240 && heightDiff < 170 && heightDiff > -60)
 	    {
 	        velocity.y = -jumpSpeed * 0.95;
 	        grounded = false;
 	        isJumping = true;
 	        hasJumped = true;
-	        partnerJumpCooldown = 0.35;
+	        partnerJumpCooldown = 0.5;
 	    }
 	
-	    updateMovementAnimation(partnerLookUpHold > 0, partnerLookDownHold > 0, false, followTarget.isBoosting);
+	    updateMovementAnimation(
+	        partnerLookUpHold > 0 && !isSpindashing, 
+	        partnerLookDownHold > 0 && !isSpindashing, 
+	        false, 
+	        followTarget.isBoosting
+	    );
 	}
 	
 	private function releasePartnerSpindash():Void
