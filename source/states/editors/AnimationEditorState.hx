@@ -8,16 +8,16 @@ import flixel.group.FlxGroup.FlxTypedGroup;
 import mobile.TouchUtil;
 import flixel.ui.AUIBox;
 import flixel.ui.AUIButton;
+import lime.ui.FileDialog;
+import lime.ui.FileDialogType;
+import lime.utils.Bytes;
+
 #if sys
 import sys.FileSystem;
 import sys.io.File;
 #end
 using StringTools;
 
-/**
- * Animation workspace. Animation data is edited through a preview, animation
- * selector and frame properties. Character-level settings remain in CharacterEditorState.
- */
 class AnimationEditorState extends GameState
 {
 	private var paths:Array<String> = [];
@@ -283,7 +283,7 @@ class AnimationEditorState extends GameState
 		try
 		{
 			Reflect.setField(characterData, "anim", animations);
-			File.saveContent(paths[selectedFile], haxe.Json.stringify(characterData, null, "\t"));
+			File.saveContent(paths[selectedFile], haxe.Json.stringify(characterData, null, "  "));
 			status.text = "Saved animation data: " + paths[selectedFile];
 		}
 		catch (e:Dynamic) status.text = "Save failed: " + Std.string(e);
