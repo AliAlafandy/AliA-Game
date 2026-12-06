@@ -720,111 +720,103 @@ class PlayState extends GameState
 
 	override public function update(elapsed:Float):Void
 	{
-		// create() can redirect to the menu when a level is missing or invalid.
-		// Do not run gameplay update on a partially initialized state.
-		if (player == null) return;
-
-		if (!paused) elapsedTime += elapsed;
-		rpcTimer += elapsed;
-		updateTimeHud();
-		updateScoreHud();
-		updateLivesHud();
-
-		// Clamp before input/physics so the player cannot gain momentum outside the level.
-		clampPlayerToWorld();
-
-		if (!paused && player != null)
-		{
-			handleInput();
-			if (partner != null) partner.updatePartnerAI(elapsed);
-		}
-
-		super.update(elapsed);
-
-		// Clamp again after physics to prevent tunnelling through the level edges.
-		clampPlayerToWorld();
-		updateBoostHud();
-
-		if (!paused && player != null && groundSegments != null)
-		{
-			FlxG.collide(player, groundSegments);
-			snapToGround(player);
-			player.updateGroundState();
-
-			if (partner != null)
-			{
-				FlxG.collide(partner, groundSegments);
-				snapToGround(partner);
-				partner.updateGroundState();
-			}
-		}
-
-		if (!paused && player != null && flashGroup != null)
-			FlxG.overlap(player, flashGroup, collectFlash);
-
-		// Reaching the goal post (or the level edge if there is none) clears the act.
-		if (!paused && player != null && !stageCompletionStarted)
-		{
-			var reachedGoal:Bool = goalSprite != null
-				? (player.x + player.width * 0.5 >= goalSprite.x)
-				: (player.x >= (worldWidth - player.width - 8));
-			if (reachedGoal) beginActClear();
-		}
-		if (!paused && stageCompletionStarted) updateActClear(elapsed);
-
-		if (titleCard != null)
-		{
-			titleCardTimer += elapsed;
-			if (titleCardTimer > 1.6) titleCard.alpha = Math.max(0, 1 - (titleCardTimer - 1.6) / 0.6);
-			if (titleCard.alpha <= 0)
-			{
-				remove(titleCard, true);
-				titleCard.destroy();
-				titleCard = null;
-			}
-		}
-
-		if (fromEditor && !paused && FlxG.keys.justPressed.BACKSPACE)
-		{
-			returnToEditor();
-			return;
-		}
-
-		#if DISCORD_ALLOWED
-		if (rpcTimer >= 1)
-		{
-			rpcTimer = 0;
-			DiscordClient.changePresence('Playing Ali-A Game\n' + 'Play - ' + 'Time: ' + Std.int(elapsedTime), null);
-		}
-		#end
-
-		if (isOnlineMode)
-		{
-			updateOnlineMode(elapsed);
-		}
-
-		#if ELLAWY_ALLOWED
-		callOnEllawyScripts('onUpdate', [elapsed]);
-		#end
-
-		if (!paused && (FlxG.keys.justPressed.ESCAPE || FlxG.keys.justPressed.ENTER || FlxG.keys.justPressed.P
-				#if mobile
-				#if android || FlxG.android.justReleased.BACK || customDPad.pauseButton.justPressed
-				#else || customDPad.pauseButton.justPressed #end
-				#end
-			))
-		{
-			FlxG.sound.play(Paths.sound('cancel_sound'));
-			openPauseMenu();
-			return;
-		}
-
-		/*
-		if (FlxG.keys.justPressed.E #if mobile || customDPad.powerButton.justPressed #end)
-		{
-				GameState.switchState(new TestState());
-		}
-		*/
+	    if (player == null) return;
+	
+	    if (!paused) elapsedTime += elapsed;
+	    rpcTimer += elapsed;
+	    updateTimeHud();
+	    updateScoreHud();
+	    updateLivesHud();
+	
+	    clampPlayerToWorld();
+	
+	    if (!paused && player != null)
+	    {
+	        handleInput();
+	    }
+	
+	    super.update(elapsed);
+	
+	    clampPlayerToWorld();
+	    updateBoostHud();
+	
+	    if (!paused && player != null && groundSegments != null)
+	    {
+	        FlxG.collide(player, groundSegments);
+	        snapToGround(player);
+	        player.updateGroundState();
+	
+	        if (partner != null)
+	        {
+	            FlxG.collide(partner, groundSegments);
+	            snapToGround(partner);
+	            partner.updateGroundState();
+	        }
+	    }
+	
+	    if (!paused && partner != null)
+	    {
+	        partner.updatePartnerAI(elapsed);
+	    }
+	
+	    if (!paused && player != null && flashGroup != null)
+	        FlxG.overlap(player, flashGroup, collectFlash);
+	
+	    if (!paused && player != null && !stageCompletionStarted)
+	    {
+	        var reachedGoal:Bool = goalSprite != null
+	            ? (player.x + player.width * 0.5 >= goalSprite.x)
+	            : (player.x >= (worldWidth - player.width - 8));
+	        if (reachedGoal) beginActClear();
+	    }
+	    if (!paused && stageCompletionStarted) updateActClear(elapsed);
+	
+	    if (titleCard != null)
+	    {
+	        titleCardTimer += elapsed;
+	        if (titleCardTimer > 1.6) titleCard.alpha = Math.max(0, 1 - (titleCardTimer - 1.6) / 0.6);
+	        if (titleCard.alpha <= 0)
+	        {
+	            remove(titleCard, true);
+	            titleCard.destroy();
+	            titleCard = null;
+	        }
+	    }
+	
+	    if (fromEditor && !paused && FlxG.keys.justPressed.BACKSPACE)
+	    {
+	        returnToEditor();
+	        return;
+	    }
+	
+	    #if DISCORD_ALLOWED
+	    if (rpcTimer >= 1)
+	    {
+	        rpcTimer = 0;
+	        DiscordClient.changePresence('Playing Ali-A Game\n' + 'Play - ' + 'Time: ' + Std.int(elapsedTime), null);
+	    }
+	    #end
+	
+	    if (isOnlineMode)
+	    {
+	        updateOnlineMode(elapsed);
+	    }
+	
+	    #if ELLAWY_ALLOWED
+	    callOnEllawyScripts('onUpdate', [elapsed]);
+	    #end
+	
+	    if (!paused && (FlxG.keys.justPressed.ESCAPE || FlxG.keys.justPressed.ENTER || FlxG.keys.justPressed.P
+	            #if mobile
+	            #if android || FlxG.android.justReleased.BACK || customDPad.pauseButton.justPressed
+	            #else || customDPad.pauseButton.justPressed #end
+	            #end
+	        ))
+	    {
+	        FlxG.sound.play(Paths.sound('cancel_sound'));
+	        openPauseMenu();
+	        return;
+	    }
 	}
 
 	private function clampPlayerToWorld():Void
