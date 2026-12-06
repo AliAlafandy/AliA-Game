@@ -1199,89 +1199,89 @@ class LevelEditorState extends GameState
 
 	private function saveLevel():Bool
 	{
-		var source = buildEllawySource();
-		var fileName = StageData.levelFileName(levelName, act) + ".ellawy";
-		#if sys
-		var dialog = new FileDialog();
-		dialog.onSave.add(function(path:String) {
-			if (path != null)
-			{
-				try
-				{
-					ensureDirectory(haxe.io.Path.directory(path));
-					File.saveContent(path, source);
-					modified = false;
-					missingActFile = false;
-					say("Saved: " + path);
-					refreshInfo();
-				}
-				catch (e:Dynamic) say("Save failed: " + Std.string(e));
-			}
-			else say("Save cancelled.");
-		});
-		dialog.onCancel.add(function() say("Save cancelled."));
-		var filter = { description: "Ellawy Levels", extension: "ellawy" };
-		dialog.save(Bytes.ofString(source), filter, fileName, "Save Level");
-		return true;
-		#else
-		try
-		{
-			var outputPath = StageData.getLevelAssetPath(levelName, act, fileName);
-			ensureDirectory(haxe.io.Path.directory(outputPath));
-			File.saveContent(outputPath, source);
-			modified = false;
-			missingActFile = false;
-			say("Saved: " + outputPath);
-			refreshInfo();
-			return true;
-		}
-		catch (e:Dynamic)
-		{
-			say("Save failed: " + Std.string(e));
-			return false;
-		}
-		#end
+	    var source = buildEllawySource();
+	    var fileName = StageData.levelFileName(levelName, act) + ".ellawy";
+	    #if sys
+	    var dialog = new FileDialog();
+	    dialog.onSave.add(function(path:String) {
+	        if (path != null)
+	        {
+	            try
+	            {
+	                ensureDirectory(haxe.io.Path.directory(path));
+	                File.saveContent(path, source);
+	                modified = false;
+	                missingActFile = false;
+	                say("Saved: " + path);
+	                refreshInfo();
+	            }
+	            catch (e:Dynamic) say("Save failed: " + Std.string(e));
+	        }
+	        else say("Save cancelled.");
+	    });
+	    dialog.onCancel.add(function() say("Save cancelled."));
+	    var filter = { description: "Ellawy Levels", extension: "ellawy" };
+	    dialog.save(Bytes.ofString(source), filter, fileName, "Save Level");
+	    return true;
+	    #else
+	    try
+	    {
+	        var outputPath = StageData.getLevelAssetPath(levelName, act, fileName);
+	        ensureDirectory(haxe.io.Path.directory(outputPath));
+	        File.saveContent(outputPath, source);
+	        modified = false;
+	        missingActFile = false;
+	        say("Saved: " + outputPath);
+	        refreshInfo();
+	        return true;
+	    }
+	    catch (e:Dynamic)
+	    {
+	        say("Save failed: " + Std.string(e));
+	        return false;
+	    }
+	    #end
 	}
 
 	private function loadLevel():Void
 	{
-		if (!confirmDiscard()) return;
-		#if sys
-		var dialog = new FileDialog();
-		dialog.onOpen.add(function(bytes:Bytes) {
-			var content = bytes.toString();
-			var loaded = StageData.parseEllawyLevel(levelName, content);
-			if (loaded != null)
-			{
-				level = loaded;
-				selKind = KIND_NONE;
-				selIndex = -1;
-				undoStack = [];
-				redoStack = [];
-				rebuildObjects();
-				modified = false;
-				refreshInfo();
-				say("Level loaded from file.");
-			}
-			else say("Invalid .ellawy level file.");
-		});
-		dialog.onCancel.add(function() say("Load cancelled."));
-		var filter = { description: "Ellawy Levels", extension: "ellawy" };
-		dialog.open(FileDialogType.OPEN, filter, "Load Ellawy Level");
-		#else
-		StageData.currentAct = act;
-		var loaded = LevelBin.load(levelName);
-		if (loaded == null) { say("Could not load level " + levelName + " (act " + act + ")."); return; }
-		level = loaded;
-		selKind = KIND_NONE;
-		selIndex = -1;
-		undoStack = [];
-		redoStack = [];
-		rebuildObjects();
-		modified = false;
-		refreshInfo();
-		say("Level reloaded from disk.");
-		#end
+	    if (!confirmDiscard()) return;
+	    #if sys
+	    var dialog = new FileDialog();
+	    dialog.onOpen.add(function(bytes:Bytes) {
+	        var content = bytes.toString();
+	        var loaded = StageData.parseEllawyLevel(levelName, content);
+	        if (loaded != null)
+	        {
+	            level = loaded;
+	            selKind = KIND_NONE;
+	            selIndex = -1;
+	            undoStack = [];
+	            redoStack = [];
+	            rebuildObjects();
+	            modified = false;
+	            refreshInfo();
+	            say("Level loaded from file.");
+	        }
+	        else say("Invalid .ellawy level file.");
+	    });
+	    dialog.onCancel.add(function() say("Load cancelled."));
+	    var filter = { description: "Ellawy Levels", extension: "ellawy" };
+	    dialog.open(filter, null, "Load Ellawy Level");
+	    #else
+	    StageData.currentAct = act;
+	    var loaded = LevelBin.load(levelName);
+	    if (loaded == null) { say("Could not load level " + levelName + " (act " + act + ")."); return; }
+	    level = loaded;
+	    selKind = KIND_NONE;
+	    selIndex = -1;
+	    undoStack = [];
+	    redoStack = [];
+	    rebuildObjects();
+	    modified = false;
+	    refreshInfo();
+	    say("Level reloaded from disk.");
+	    #end
 	}
 
 	private function playTest():Void
