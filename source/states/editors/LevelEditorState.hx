@@ -13,16 +13,13 @@ import flixel.ui.AUILabel;
 import mobile.TouchUtil;
 import haxe.io.Bytes;
 import lime.utils.Resource;
+import lime.ui.FileDialog;
+import lime.ui.FileDialogType;
 
 #if sys
 import sys.FileSystem;
+import sys.io.File;
 #end
-
-#if ios
-import lime.ui.FileDialog;
-import lime.system.System;
-#end
-
 
 /**
  * Visual level editor.
@@ -69,7 +66,6 @@ class LevelEditorState extends GameState
 			level.playerX = 160;
 			level.playerY = 460;
 			level.music = "";
-			// Empty black/gray template. Add image layers when designing a stage.
 		}
 		levelName = level.name;
 
@@ -78,7 +74,6 @@ class LevelEditorState extends GameState
 		title = new FlxText(12, 12, FlxG.width - 24, "LEVEL EDITOR  /  " + levelName, 20);
 		title.setFormat(null, 20, FlxColor.WHITE, LEFT);
 		add(title);
-
 
 		var canvasX = 12;
 		var canvasY = 62;
@@ -248,7 +243,6 @@ class LevelEditorState extends GameState
 		status.text = "Select objects in the list. Use X/Y controls to position. SAVE ELLAWY writes "+ levelName +".ellawy.";
 	}
 
-	/** Rebuild only when the level's object collections change. */
 	private function rebuildPreview():Void
 	{
 		if (preview == null || level == null) return;
@@ -293,7 +287,6 @@ class LevelEditorState extends GameState
 		updatePreview();
 	}
 
-	/** Update existing marker transforms and selection styling without reallocating sprites. */
 	private function updatePreview():Void
 	{
 		if (level == null || preview == null) return;
@@ -324,14 +317,16 @@ class LevelEditorState extends GameState
 
 	private function loadLevel():Void
 	{
-		#if ios
+		#if sys
 		var dialog = new FileDialog();
-		dialog.onOpen.add(function(res:Resource) {
-			var loaded = StageData.parseEllawyLevel(levelName, (cast res:Bytes).toString());
+		dialog.onOpen.add(function(bytes:Bytes) {
+			var content = bytes.toString();
+			var loaded = StageData.parseEllawyLevel(levelName, content);
 			if (loaded != null) applyLoadedLevel(loaded); else status.text = "Invalid .ellawy level file.";
 		});
 		dialog.onCancel.add(function() status.text = "Load cancelled.");
-		dialog.open("ellawy", null, "Load Ellawy Level");
+		var filter = { description: "Ellawy Levels", extension: "ellawy" };
+		dialog.open(FileDialogType.OPEN, filter, "Load Ellawy Level");
 		#else
 		var loaded = LevelBin.load(levelName);
 		if (loaded == null) { status.text = "Could not load .ellawy level: assets/levels/" + levelName + "/" + levelName + ".ellawy"; return; }
@@ -378,15 +373,24 @@ class LevelEditorState extends GameState
 
 	private function saveLevel():Void
 	{
+		#if sys
 		var source = buildEllawySource();
-		#if ios
 		var dialog = new FileDialog();
 		dialog.onSave.add(function(path:String) {
-			if (path != null) { status.text = "Saved Ellawy level: " + path; reloadEditor(); }
-			else status.text = "Save cancelled.";
+			if (path != null) {
+				try {
+					File.saveContent(path, source);
+					status.text = "Saved Ellawy level: " + path;
+					reloadEditor();
+				} catch(e:Dynamic) {
+					status.text = "Save failed: " + Std.string(e);
+				}
+			} else status.text = "Save cancelled.";
 		});
 		dialog.onCancel.add(function() status.text = "Save cancelled.");
-		dialog.save(Bytes.ofString(source), "ellawy", System.documentsDirectory + "/" + level.name + ".ellawy", "Save Level");
+		var filter = { description: "Ellawy Levels", extension: "ellawy" };
+		var defaultName = level.name + ".ellawy";
+		dialog.save(Bytes.ofString(source), filter, defaultName, "Save Level");
 		#else
 		try
 		{
@@ -394,7 +398,7 @@ class LevelEditorState extends GameState
 			#if sys
 			if (!FileSystem.exists(directory)) FileSystem.createDirectory(directory);
 			var outputPath = directory + "/" + level.name + ".ellawy";
-			File.saveContent(outputPath, source);
+			File.saveContent(outputPath, buildEllawySource());
 			status.text = "Saved Ellawy level: " + outputPath;
 			reloadEditor();
 			#else
@@ -410,7 +414,6 @@ class LevelEditorState extends GameState
 		levelName = level.name;
 		selectedKind = 0;
 		selectedIndex = 0;
-		// Recreate the state so preview markers match the newly loaded object arrays.
 		reloadEditor();
 	}
 
@@ -459,6 +462,5 @@ class LevelEditorState extends GameState
 				return;
 			}
 		}
-
 	}
 }
