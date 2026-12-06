@@ -234,7 +234,7 @@ class CharacterEditorState extends GameState
 			var currentScale = Reflect.field(anims[0], "scale");
 			var baseScale = currentScale == null ? 1.0 : Std.parseFloat(Std.string(currentScale));
 			Reflect.setField(anims[0], "scale", baseScale * previewScale);
-			File.saveContent(paths[selected], haxe.Json.stringify(character, null, "\\t"));
+			File.saveContent(paths[selected], haxe.Json.stringify(character, null, "  "));
 			previewScale = 1;
 			buildPreview();
 			status.text = "Saved character scale to " + pathToName(paths[selected]);
