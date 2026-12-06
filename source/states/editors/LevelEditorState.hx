@@ -14,13 +14,10 @@ import haxe.io.Bytes;
 import lime.utils.Resource;
 
 #if sys
-import sys.FileSystem;
-import sys.io.File;
-#end
-
-#if ios
 import lime.ui.FileDialog;
 import lime.system.System;
+import sys.FileSystem;
+import sys.io.File;
 #end
 
 using StringTools;
@@ -1220,7 +1217,7 @@ class LevelEditorState extends GameState
 	        else say("Save cancelled.");
 	    });
 	    dialog.onCancel.add(function() say("Save cancelled."));
-	    var filter = { description: "Ellawy Levels", extension: "ellawy" };
+	    var filter:String = "*.ellawy";
 	    dialog.save(Bytes.ofString(source), filter, fileName, "Save Level");
 	    return true;
 	    #else
@@ -1266,7 +1263,7 @@ class LevelEditorState extends GameState
 	        else say("Invalid .ellawy level file.");
 	    });
 	    dialog.onCancel.add(function() say("Load cancelled."));
-	    var filter = { description: "Ellawy Levels", extension: "ellawy" };
+	    var filter:String = "*.ellawy";
 	    dialog.open(filter, null, "Load Ellawy Level");
 	    #else
 	    StageData.currentAct = act;
