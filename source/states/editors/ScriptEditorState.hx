@@ -308,7 +308,7 @@ class ScriptEditorState extends GameState
             isFocused = true;
         });
         dialog.onCancel.add(function() status.text = "Open cancelled.");
-        var filter = { description: "Ellawy Scripts", extension: "ellawy" };
+        var filter:String = "*.ellawy";
         dialog.open(filter, null, "Open Ellawy Script");
         #end
     }
@@ -342,7 +342,7 @@ class ScriptEditorState extends GameState
             } else status.text = "Save cancelled.";
         });
         dialog.onCancel.add(function() status.text = "Save cancelled.");
-        var filter = { description: "Ellawy Scripts", extension: "ellawy" };
+        var filter:String = "*.ellawy";
         dialog.save(Bytes.ofString(source), filter, defaultName, "Save Ellawy Script");
         #end
     }
@@ -412,7 +412,7 @@ class ScriptEditorState extends GameState
 
         if (FlxG.mouse.justPressed)
         {
-            if (codeAreaRect != null && codeAreaRect.contains(FlxG.mouse.x, FlxG.mouse.y))
+            if (codeAreaRect != null && FlxG.mouse.x >= codeAreaRect.x && FlxG.mouse.x <= codeAreaRect.x + codeAreaRect.width && FlxG.mouse.y >= codeAreaRect.y && FlxG.mouse.y <= codeAreaRect.y + codeAreaRect.height)
             {
                 isFocused = true;
                 status.text = "Editor focused. Type to edit. Click outside or press ESC to unfocus.";
