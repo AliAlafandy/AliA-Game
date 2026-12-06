@@ -18,6 +18,10 @@ import sys.io.File;
 #end
 using StringTools;
 
+/**
+ * Animation workspace. Animation data is edited through a preview, animation
+ * selector and frame properties. Character-level settings remain in CharacterEditorState.
+ */
 class AnimationEditorState extends GameState
 {
 	private var paths:Array<String> = [];
