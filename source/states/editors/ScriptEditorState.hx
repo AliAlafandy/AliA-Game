@@ -309,10 +309,10 @@ class ScriptEditorState extends GameState
         });
         dialog.onCancel.add(function() status.text = "Open cancelled.");
         var filter = { description: "Ellawy Scripts", extension: "ellawy" };
-        dialog.open(FileDialogType.OPEN, filter, "Open Ellawy Script");
+        dialog.open(filter, null, "Open Ellawy Script");
         #end
     }
-
+    
     private function saveWithDialog():Void
     {
         #if sys
