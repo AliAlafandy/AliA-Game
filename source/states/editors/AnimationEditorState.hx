@@ -283,7 +283,7 @@ class AnimationEditorState extends GameState
 		try
 		{
 			Reflect.setField(characterData, "anim", animations);
-			File.saveContent(paths[selectedFile], haxe.Json.stringify(characterData, null, "\t"));
+			File.saveContent(paths[selectedFile], haxe.Json.stringify(characterData, null, "  "));
 			status.text = "Saved animation data: " + paths[selectedFile];
 		}
 		catch (e:Dynamic) status.text = "Save failed: " + Std.string(e);
