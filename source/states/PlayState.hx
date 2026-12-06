@@ -218,7 +218,7 @@ class PlayState extends GameState
 			partner.grounded = true;
 			partner.touching = FlxDirectionFlags.FLOOR;
 			
-			partner.moveSpeed *= 0.80;
+			partner.moveSpeed *= 0.75;
 			partner.maxMoveSpeed *= 0.80;
 			partner.maxVelocity.x = partner.maxMoveSpeed;
 			
@@ -363,7 +363,7 @@ class PlayState extends GameState
 					partner.velocity.set(0, 0);
 					partner.grounded = true;
 					partner.touching = FlxDirectionFlags.FLOOR;
-					partner.moveSpeed *= 0.80;
+					partner.moveSpeed *= 0.75;
 					partner.maxMoveSpeed *= 0.80;
 					partner.maxVelocity.x = partner.maxMoveSpeed;
 					add(partner);
