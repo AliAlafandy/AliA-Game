@@ -1343,59 +1343,64 @@ class LevelEditorState extends GameState
 
 	private function handleKeys(elapsed:Float):Void
 	{
-		if (controls.BACK) { leaveEditor(); return; }
-		var ctrl:Bool = FlxG.keys.pressed.CONTROL;
-
-		if (ctrl)
-		{
-			if (FlxG.keys.justPressed.S) saveLevel();
-			if (FlxG.keys.justPressed.Z) { if (FlxG.keys.pressed.SHIFT) redo(); else undo(); }
-			if (FlxG.keys.justPressed.Y) redo();
-		}
-		else
-		{
-			var speed:Float = 700 / zoom * elapsed;
-			if (FlxG.keys.pressed.LEFT || FlxG.keys.pressed.A) { viewX -= speed; gridDirty = true; layoutDirty = true; }
-			if (FlxG.keys.pressed.RIGHT || FlxG.keys.pressed.D) { viewX += speed; gridDirty = true; layoutDirty = true; }
-			if (FlxG.keys.pressed.UP || FlxG.keys.pressed.W) { viewY -= speed; gridDirty = true; layoutDirty = true; }
-			if (FlxG.keys.pressed.DOWN || FlxG.keys.pressed.S) { viewY += speed; gridDirty = true; layoutDirty = true; }
-			if (FlxG.keys.justPressed.G) { gridOn = !gridOn; gridDirty = true; refreshToggles(); }
-			if (FlxG.keys.justPressed.ONE) setTab(TAB_BUILD);
-			if (FlxG.keys.justPressed.TWO) setTab(TAB_EDIT);
-			if (FlxG.keys.justPressed.THREE) setTab(TAB_DELETE);
-			if (FlxG.keys.justPressed.FOUR) setTab(TAB_LEVEL);
-		}
-		if (FlxG.keys.justPressed.DELETE) deleteSelected();
-		if (FlxG.keys.justPressed.F5) playTest();
-		if (FlxG.keys.justPressed.PLUS) zoomAt(1.25, FlxG.width / 2, panelY / 2);
-		if (FlxG.keys.justPressed.MINUS) zoomAt(0.8, FlxG.width / 2, panelY / 2);
+	    if (controls.BACK) { leaveEditor(); return; }
+	    var ctrl:Bool = FlxG.keys.pressed.CONTROL;
+	
+	    if (ctrl)
+	    {
+	        if (FlxG.keys.justPressed.S) saveLevel();
+	        if (FlxG.keys.justPressed.Z) { if (FlxG.keys.pressed.SHIFT) redo(); else undo(); }
+	        if (FlxG.keys.justPressed.Y) redo();
+	    }
+	    else
+	    {
+	        var speed:Float = 700 / zoom * elapsed;
+	        if (FlxG.keys.pressed.LEFT || FlxG.keys.pressed.A) { viewX -= speed; gridDirty = true; layoutDirty = true; }
+	        if (FlxG.keys.pressed.RIGHT || FlxG.keys.pressed.D) { viewX += speed; gridDirty = true; layoutDirty = true; }
+	        if (FlxG.keys.pressed.UP || FlxG.keys.pressed.W) { viewY -= speed; gridDirty = true; layoutDirty = true; }
+	        if (FlxG.keys.pressed.DOWN || FlxG.keys.pressed.S) { viewY += speed; gridDirty = true; layoutDirty = true; }
+	        if (FlxG.keys.justPressed.G) { gridOn = !gridOn; gridDirty = true; refreshToggles(); }
+	        if (FlxG.keys.justPressed.ONE) setTab(TAB_BUILD);
+	        if (FlxG.keys.justPressed.TWO) setTab(TAB_EDIT);
+	        if (FlxG.keys.justPressed.THREE) setTab(TAB_DELETE);
+	        if (FlxG.keys.justPressed.FOUR) setTab(TAB_LEVEL);
+	    }
+	    if (FlxG.keys.justPressed.DELETE) deleteSelected();
+	    if (FlxG.keys.justPressed.F5) playTest();
+	    if (FlxG.keys.justPressed.PLUS) zoomAt(1.25, FlxG.width / 2, panelY / 2);
+	    if (FlxG.keys.justPressed.MINUS) zoomAt(0.8, FlxG.width / 2, panelY / 2);
 	}
-
+	
 	private function handlePointer():Void
 	{
-		if (FlxG.mouse.wheel != 0 && !overUi(ptrX, ptrY))
-			zoomAt(FlxG.mouse.wheel > 0 ? 1.15 : 1 / 1.15, ptrX, ptrY);
-
-		if (ptrJustDown)
-		{
-			pressedUi = false;
-			for (b in buttons)
-			{
-				if (b.contains(ptrX, ptrY)) { b.onClick(); pressedUi = true; break; }
-			}
-			if (!pressedUi && overUi(ptrX, ptrY)) pressedUi = true;
-			if (!pressedUi) beginDrag();
-		}
-		else if (ptrDown && dragMode != DRAG_NONE)
-			continueDrag();
-
-		if (ptrJustUp)
-		{
-			if (dragMode != DRAG_NONE) endDrag();
-			pressedUi = false;
-		}
-		lastPtrX = ptrX;
-		lastPtrY = ptrY;
+	    if (FlxG.mouse.wheel != 0 && !overUi(ptrX, ptrY))
+	        zoomAt(FlxG.mouse.wheel > 0 ? 1.15 : 1 / 1.15, ptrX, ptrY);
+	
+	    if (ptrJustDown)
+	    {
+	        pressedUi = false;
+	        for (b in buttons)
+	        {
+	            if (b.visible && b.contains(ptrX, ptrY))
+	            {
+	                b.onClick();
+	                pressedUi = true;
+	                break;
+	            }
+	        }
+	        if (!pressedUi && overUi(ptrX, ptrY)) pressedUi = true;
+	        if (!pressedUi) beginDrag();
+	    }
+	    else if (ptrDown && dragMode != DRAG_NONE)
+	        continueDrag();
+	
+	    if (ptrJustUp)
+	    {
+	        if (dragMode != DRAG_NONE) endDrag();
+	        pressedUi = false;
+	    }
+	    lastPtrX = ptrX;
+	    lastPtrY = ptrY;
 	}
 
 	private function beginDrag():Void
@@ -1482,23 +1487,23 @@ class LevelEditorState extends GameState
 
 	override public function update(elapsed:Float):Void
 	{
-		super.update(elapsed);
-		readPointer();
-		handleKeys(elapsed);
-		handlePointer();
-
-		if (statusTimer > 0)
-		{
-			statusTimer -= elapsed;
-			if (statusTimer <= 0) statusText.text = "";
-		}
-		if (discardArmed)
-		{
-			discardTimer -= elapsed;
-			if (discardTimer <= 0) discardArmed = false;
-		}
-		if (gridDirty) { redrawGrid(); gridDirty = false; }
-		if (layoutDirty) { layoutWorld(); layoutDirty = false; }
+	    super.update(elapsed);
+	    readPointer();
+	    handlePointer();
+	    handleKeys(elapsed);
+	
+	    if (statusTimer > 0)
+	    {
+	        statusTimer -= elapsed;
+	        if (statusTimer <= 0) statusText.text = "";
+	    }
+	    if (discardArmed)
+	    {
+	        discardTimer -= elapsed;
+	        if (discardTimer <= 0) discardArmed = false;
+	    }
+	    if (gridDirty) { redrawGrid(); gridDirty = false; }
+	    if (layoutDirty) { layoutWorld(); layoutDirty = false; }
 	}
 }
 
