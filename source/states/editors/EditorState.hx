@@ -10,10 +10,6 @@ import flixel.group.FlxGroup.FlxTypedGroup;
 import flixel.ui.AUIBox;
 import flixel.ui.AUIButton;
 
-/**
- * Visual editor hub for AliA-Game.
- * The layout borrows the panel/tool workflow of game editors without importing FNF content.
- */
 class EditorState extends GameState
 {
 	private var options:Array<EditorOption>;
@@ -50,7 +46,7 @@ class EditorState extends GameState
 		var background = new FlxSprite().makeGraphic(FlxG.width, FlxG.height, 0xFF101722);
 		add(background);
 		// Keep the editor header clear of the engine's top-left debug overlay.
-		add(new AUIBox(0, 48, FlxG.width, 58, "ALI A-GAME / EDITOR ZONE"));
+		add(new AUIBox(0, 48, FlxG.width, 58, "ALI-A GAME / EDITOR ZONE"));
 
 		var subtitle = new FlxText(22, 118, FlxG.width - 44, "Choose a workspace", 16);
 		subtitle.setFormat(null, 16, 0xFF9EADC2, LEFT);
@@ -59,8 +55,7 @@ class EditorState extends GameState
 		options = [
 			{label:"LEVEL EDITOR", description:"Build scenes, place objects and configure level data.", action:openLevelEditor},
 			{label:"CHARACTER EDITOR", description:"Preview and configure character properties.", action:openCharacterEditor},
-			{label:"ANIMATION EDITOR", description:"Create and preview sprite animations and frame timing.", action:openAnimationEditor},
-			{label:"ELLAWY SCRIPT EDITOR", description:"Write and manage .ellawy mod scripts.", action:openScriptEditor}
+			{label:"ANIMATION EDITOR", description:"Create and preview sprite animations and frame timing.", action:openAnimationEditor}
 		];
 
 		descriptions = new FlxTypedGroup<FlxText>();
@@ -151,7 +146,6 @@ class EditorState extends GameState
 	private function openLevelEditor():Void GameState.switchState(new LevelEditorState());
 	private function openCharacterEditor():Void GameState.switchState(new CharacterEditorState());
 	private function openAnimationEditor():Void GameState.switchState(new AnimationEditorState());
-	private function openScriptEditor():Void GameState.switchState(new ScriptEditorState());
 }
 
 typedef EditorOption =
