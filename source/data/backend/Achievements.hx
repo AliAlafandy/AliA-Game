@@ -22,10 +22,11 @@ typedef Achievement =
 class Achievements {
 	public static function init()
 	{
-		createAchievement('1000_flash', {name: "100 FLASH !!!", description: "Collect 100 Flash in the level."});
+		createAchievement('100_flash', {name: "100 FLASH?", description: "Collect 100 Flash in the level."});
+		createAchievement('999_flash', {name: "999 FLASH !!!", description: "Collect 999 Flash in the level, how will you do that?"});
 		createAchievement('secret_road', {name: "Different Road?", description: "Find secret road on Neon Level.", hidden: true});
 		createAchievement('best_gamer', {name: "YOU PEAK !!!", description: "Beat the level lower than 15 seconds."});
-		createAchievement('bad_gamer', {name: "You suck", description: "What will I say..."});
+		createAchievement('bad_gamer', {name: "You suck", description: "What or How will I say..."});
 		createAchievement('complete_super', {name: "Getting Super", description: "Collect 7 Diamonds."});
 		createAchievement('hamedo', {name: "Hello my Bro", description: "Unlock Hamedo on ATown Level."});
 		createAchievement('zezo', {name: "ZEZO AZEZO", description: "Unlock Zezo on Nature Level."});
