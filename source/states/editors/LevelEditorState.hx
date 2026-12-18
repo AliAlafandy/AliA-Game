@@ -14,27 +14,17 @@ import haxe.io.Bytes;
 import lime.utils.Resource;
 
 #if sys
-import lime.ui.FileDialog;
-import lime.system.System;
 import sys.FileSystem;
 import sys.io.File;
 #end
 
+#if (sys && !mobile)
+import lime.ui.FileDialog;
+import lime.system.System;
+#end
+
 using StringTools;
 
-/**
- * Level editor modelled on the Geometry Dash editor:
- *   BUILD tab  - pick a tool from the palette, tap/click the canvas to place
- *   EDIT tab   - tap an object to select it, drag to move, nudge/resize buttons
- *   DELETE tab - tap an object to delete it
- *   LEVEL tab  - world size, ground, camera, act, level select, next stage
- *
- * Pan: drag with HAND tool / empty space, right or middle mouse, SPACE+drag, arrow keys/WASD.
- * Zoom: mouse wheel, + / - keys, side buttons. Undo/redo: CTRL+Z / CTRL+Y.
- * Save: CTRL+S. Playtest: F5 (saves first, BACKSPACE returns to the editor).
- *
- * <LevelName>.ellawy is act 1, <LevelName>_Act2.ellawy is act 2.
- */
 class LevelEditorState extends GameState
 {
 	private static inline var TOP_H:Int = 44;
@@ -74,7 +64,6 @@ class LevelEditorState extends GameState
 	private static inline var DRAG_DELETE:Int = 5;
 	private static inline var DRAG_EMPTY:Int = 6;
 
-	// ---- model ----
 	private var levelName:String = "NewLevel";
 	private var act:Int = 1;
 	private var level:LevelBin;
@@ -85,7 +74,6 @@ class LevelEditorState extends GameState
 	private var undoStack:Array<LevelBin> = [];
 	private var redoStack:Array<LevelBin> = [];
 
-	// ---- view ----
 	private var viewX:Float = 0;
 	private var viewY:Float = 0;
 	private var zoom:Float = 0.5;
@@ -95,7 +83,6 @@ class LevelEditorState extends GameState
 	private var gridDirty:Bool = true;
 	private var layoutDirty:Bool = true;
 
-	// ---- ui ----
 	private var uiCam:FlxCamera;
 	private var panelY:Int = 0;
 	private var sideBottom:Int = 0;
@@ -117,7 +104,6 @@ class LevelEditorState extends GameState
 	private var selKind:Int = KIND_NONE;
 	private var selIndex:Int = -1;
 
-	// ---- world sprites ----
 	private var skyRect:FlxSprite;
 	private var underRect:FlxSprite;
 	private var groundLine:FlxSprite;
@@ -133,13 +119,15 @@ class LevelEditorState extends GameState
 	private var outline:Array<FlxSprite> = [];
 	private var ghost:FlxSprite;
 
-	// ---- pointer ----
 	private var ptrX:Float = 0;
 	private var ptrY:Float = 0;
 	private var ptrDown:Bool = false;
 	private var ptrJustDown:Bool = false;
 	private var ptrJustUp:Bool = false;
 	private var panHeld:Bool = false;
+	private var wasPtrDown:Bool = false;
+	private var touchLatch:Float = 0;
+	private var pinchDist:Float = 0;
 	private var lastPtrX:Float = 0;
 	private var lastPtrY:Float = 0;
 	private var dragMode:Int = DRAG_NONE;
@@ -170,7 +158,9 @@ class LevelEditorState extends GameState
 		super.create();
 		StageData.currentAct = act;
 		FlxG.camera.bgColor = 0xFF0B111B;
+		#if !mobile
 		FlxG.mouse.visible = true;
+		#end
 
 		uiCam = new FlxCamera(0, 0, FlxG.width, FlxG.height);
 		uiCam.bgColor = FlxColor.TRANSPARENT;
@@ -185,10 +175,6 @@ class LevelEditorState extends GameState
 		setTab(TAB_BUILD);
 		refreshToggles();
 	}
-
-	// ------------------------------------------------------------------
-	// Loading / template
-	// ------------------------------------------------------------------
 
 	private function loadLevelFromDisk():Void
 	{
@@ -216,10 +202,6 @@ class LevelEditorState extends GameState
 		l.goalY = -1;
 		return l;
 	}
-
-	// ------------------------------------------------------------------
-	// Construction
-	// ------------------------------------------------------------------
 
 	private function makeRect(color:FlxColor):FlxSprite
 	{
@@ -298,7 +280,6 @@ class LevelEditorState extends GameState
 		makePanel(0, panelY, W, PANEL_H);
 		makePanel(W - SIDE_W, TOP_H + 4, SIDE_W, sideBottom - TOP_H - 4);
 
-		// ---- top bar ----
 		makeButton(6, 6, 68, TOP_H - 12, "BACK", leaveEditor, 0xFF5A2D3A);
 		titleText = makeText(84, 13, W - 560, 16, FlxColor.WHITE);
 		var rx:Float = W - 6;
@@ -308,7 +289,6 @@ class LevelEditorState extends GameState
 		rx -= 70; makeButton(rx, 6, 66, TOP_H - 12, "LOAD", loadLevel);
 		rx -= 70; makeButton(rx, 6, 66, TOP_H - 12, "SAVE", function() saveLevel(), 0xFF2D5A7A);
 
-		// ---- side column ----
 		var sx:Float = W - SIDE_W + 4;
 		var sy:Float = TOP_H + 8;
 		makeButton(sx, sy, SIDE_W - 8, 40, "+", function() zoomAt(1.25, FlxG.width / 2, panelY / 2), 0xFF2B3B55, 20);
@@ -318,7 +298,6 @@ class LevelEditorState extends GameState
 		sizeButton = makeButton(sx, sy + 184, SIDE_W - 8, 40, "G16", cycleGridSize, 0xFF2B3B55, 11);
 		makeButton(sx, sy + 230, SIDE_W - 8, 40, "FIT", fitView, 0xFF2B3B55, 12);
 
-		// ---- tabs ----
 		var tabNames = ["BUILD", "EDIT", "DELETE", "LEVEL"];
 		for (i in 0...4)
 		{
@@ -330,7 +309,6 @@ class LevelEditorState extends GameState
 		contentY = panelY + TAB_H + 10;
 		infoText = makeText(8, contentY, 300, 13, 0xFFC8D4E6);
 
-		// ---- BUILD palette ----
 		var toolNames = ["HAND\n(pan)", "SPAWN", "RING", "RING\nx5", "BLOCK", "GOAL", "BG\nLAYER"];
 		var toolW:Int = Std.int((W - 16 - 6 * 6) / 7);
 		for (i in 0...7)
@@ -341,7 +319,6 @@ class LevelEditorState extends GameState
 			tabPanels[TAB_BUILD].push(b);
 		}
 
-		// ---- EDIT grid ----
 		var e = TAB_EDIT;
 		gridBtn(e, 0, 0, "X -", function() nudge(-1, 0));
 		gridBtn(e, 1, 0, "X +", function() nudge(1, 0));
@@ -362,11 +339,9 @@ class LevelEditorState extends GameState
 		gridBtn(e, 4, 2, "IMAGE <", function() cycleBgImage(-1));
 		gridBtn(e, 5, 2, "IMAGE >", function() cycleBgImage(1));
 
-		// ---- DELETE ----
 		gridBtn(TAB_DELETE, 0, 0, "DELETE\nSELECTED", deleteSelected, 0xFF5A2D3A);
 		gridBtn(TAB_DELETE, 1, 0, "CLEAR\nRINGS", clearRings, 0xFF5A2D3A);
 
-		// ---- LEVEL ----
 		var l = TAB_LEVEL;
 		gridBtn(l, 0, 0, "WIDTH -", function() levelNum(0, -320));
 		gridBtn(l, 1, 0, "WIDTH +", function() levelNum(0, 320));
@@ -394,10 +369,6 @@ class LevelEditorState extends GameState
 		tabPanels[tabIdx].push(b);
 		return b;
 	}
-
-	// ------------------------------------------------------------------
-	// Tabs / tools / status
-	// ------------------------------------------------------------------
 
 	private function setTab(i:Int):Void
 	{
@@ -471,7 +442,7 @@ class LevelEditorState extends GameState
 
 		if (tab == TAB_BUILD)
 		{
-			var hint = ["Drag to pan the view.", "Tap to set where the player starts.", "Tap to place a ring.", "Tap to place a row of 5 rings.", "Drag to draw a one-way platform (tap = default size).", "Tap to place the goal post that ends the act.", "Tap to add a background layer (pick its image in EDIT)."];
+			var hint = ["Drag to pan the view (two fingers = zoom).", "Tap to set where the player starts.", "Tap to place a ring.", "Tap to place a row of 5 rings.", "Drag to draw a one-way platform (tap = default size).", "Tap to place the goal post that ends the act.", "Tap to add a background layer (pick its image in EDIT)."];
 			infoText.text = hint[tool] + "\nRings: " + level.flashes.length + "   Blocks: " + level.platforms.length + "   Layers: " + level.backgrounds.length;
 		}
 		else if (tab == TAB_EDIT)
@@ -511,10 +482,6 @@ class LevelEditorState extends GameState
 		return name + "\nX: " + Std.int(bndX) + "   Y: " + Std.int(bndY) + "\nW: " + Std.int(bndW) + "   H: " + Std.int(bndH) + extra;
 	}
 
-	// ------------------------------------------------------------------
-	// Coordinate helpers
-	// ------------------------------------------------------------------
-
 	private inline function s2wX(sx:Float):Float return sx / zoom + viewX;
 	private inline function s2wY(sy:Float):Float return sy / zoom + viewY;
 
@@ -546,10 +513,6 @@ class LevelEditorState extends GameState
 		gridDirty = true;
 		layoutDirty = true;
 	}
-
-	// ------------------------------------------------------------------
-	// Rendering
-	// ------------------------------------------------------------------
 
 	private function placeRect(spr:FlxSprite, wx:Float, wy:Float, ww:Float, wh:Float):Void
 	{
@@ -667,7 +630,6 @@ class LevelEditorState extends GameState
 		g.clear();
 	}
 
-	/** Recreates sprites only when objects are added/removed or images change. */
 	private function rebuildObjects():Void
 	{
 		clearGroup(bgGroup);
@@ -712,10 +674,6 @@ class LevelEditorState extends GameState
 		layoutDirty = true;
 	}
 
-	// ------------------------------------------------------------------
-	// Objects: bounds, picking, selection
-	// ------------------------------------------------------------------
-
 	private function getBounds(kind:Int, idx:Int):Bool
 	{
 		if (level == null) return false;
@@ -754,7 +712,12 @@ class LevelEditorState extends GameState
 	{
 		pickKind = KIND_NONE;
 		pickIndex = -1;
+
+		#if mobile
+		var pad:Float = 14 / zoom;
+		#else
 		var pad:Float = 6 / zoom;
+		#end
 		for (i in 0...level.flashes.length)
 		{
 			var r = level.flashes[i];
@@ -785,10 +748,6 @@ class LevelEditorState extends GameState
 		layoutDirty = true;
 		refreshInfo();
 	}
-
-	// ------------------------------------------------------------------
-	// Undo / redo
-	// ------------------------------------------------------------------
 
 	private function pushUndo():Void
 	{
@@ -822,10 +781,6 @@ class LevelEditorState extends GameState
 		level = redoStack.pop();
 		afterModelReplace();
 	}
-
-	// ------------------------------------------------------------------
-	// Editing actions
-	// ------------------------------------------------------------------
 
 	private function placeObject(wx:Float, wy:Float):Void
 	{
@@ -904,8 +859,6 @@ class LevelEditorState extends GameState
 		if (!getBounds(selKind, selIndex)) { say("Select an object first (tap it in EDIT)."); return; }
 		pushUndo();
 		moveSelectedTo(bndX + sx * gridSize, bndY + sy * gridSize);
-		// moveSelectedTo snaps; keep exact grid steps even with snap off
-		if (!snapOn) { }
 	}
 
 	private function resizeBlock(dw:Int, dh:Int):Void
@@ -1066,7 +1019,6 @@ class LevelEditorState extends GameState
 		markModified();
 	}
 
-	/** Adds (or stretches) a full-width solid floor at the ground line. */
 	private function buildFloor():Void
 	{
 		pushUndo();
@@ -1097,10 +1049,6 @@ class LevelEditorState extends GameState
 		level.nextStage = options[idx];
 		markModified();
 	}
-
-	// ------------------------------------------------------------------
-	// Level / act switching
-	// ------------------------------------------------------------------
 
 	private function switchAct(d:Int):Void
 	{
@@ -1135,10 +1083,6 @@ class LevelEditorState extends GameState
 		StageData.currentAct = 1;
 		GameState.switchState(new EditorState());
 	}
-
-	// ------------------------------------------------------------------
-	// Save / load / playtest
-	// ------------------------------------------------------------------
 
 	private function quoteEllawy(value:String):String
 	{
@@ -1194,91 +1138,102 @@ class LevelEditorState extends GameState
 	}
 	#end
 
+	private function saveLevelDirect():Bool
+	{
+		#if sys
+		try
+		{
+			var fileName = StageData.levelFileName(levelName, act) + ".ellawy";
+			var outputPath = StageData.getLevelAssetPath(levelName, act, fileName);
+			ensureDirectory(haxe.io.Path.directory(outputPath));
+			File.saveContent(outputPath, buildEllawySource());
+			modified = false;
+			missingActFile = false;
+			say("Saved: " + outputPath);
+			refreshInfo();
+			return true;
+		}
+		catch (e:Dynamic)
+		{
+			say("Save failed: " + Std.string(e));
+			return false;
+		}
+		#else
+		say("Saving needs a file system.");
+		return false;
+		#end
+	}
+
 	private function saveLevel():Bool
 	{
-	    var source = buildEllawySource();
-	    var fileName = StageData.levelFileName(levelName, act) + ".ellawy";
-	    #if sys
-	    var dialog = new FileDialog();
-	    dialog.onSave.add(function(path:String) {
-	        if (path != null)
-	        {
-	            try
-	            {
-	                ensureDirectory(haxe.io.Path.directory(path));
-	                File.saveContent(path, source);
-	                modified = false;
-	                missingActFile = false;
-	                say("Saved: " + path);
-	                refreshInfo();
-	            }
-	            catch (e:Dynamic) say("Save failed: " + Std.string(e));
-	        }
-	        else say("Save cancelled.");
-	    });
-	    dialog.onCancel.add(function() say("Save cancelled."));
-	    var filter:String = "*.ellawy";
-	    dialog.save(Bytes.ofString(source), filter, fileName, "Save Level");
-	    return true;
-	    #else
-	    try
-	    {
-	        var outputPath = StageData.getLevelAssetPath(levelName, act, fileName);
-	        ensureDirectory(haxe.io.Path.directory(outputPath));
-	        File.saveContent(outputPath, source);
-	        modified = false;
-	        missingActFile = false;
-	        say("Saved: " + outputPath);
-	        refreshInfo();
-	        return true;
-	    }
-	    catch (e:Dynamic)
-	    {
-	        say("Save failed: " + Std.string(e));
-	        return false;
-	    }
-	    #end
+		#if (sys && !mobile)
+		var source = buildEllawySource();
+		var fileName = StageData.levelFileName(levelName, act) + ".ellawy";
+		var dialog = new FileDialog();
+		dialog.onSave.add(function(path:String) {
+			if (path != null)
+			{
+				try
+				{
+					ensureDirectory(haxe.io.Path.directory(path));
+					File.saveContent(path, source);
+					modified = false;
+					missingActFile = false;
+					say("Saved: " + path);
+					refreshInfo();
+				}
+				catch (e:Dynamic) say("Save failed: " + Std.string(e));
+			}
+			else say("Save cancelled.");
+		});
+		dialog.onCancel.add(function() say("Save cancelled."));
+		var filter:String = "*.ellawy";
+		dialog.save(Bytes.ofString(source), filter, fileName, "Save Level");
+		return true;
+		#else
+		return saveLevelDirect();
+		#end
 	}
 
 	private function loadLevel():Void
 	{
-	    if (!confirmDiscard()) return;
-	    #if sys
-	    var dialog = new FileDialog();
-	    dialog.onOpen.add(function(bytes:Bytes) {
-	        var content = bytes.toString();
-	        var loaded = StageData.parseEllawyLevel(levelName, content);
-	        if (loaded != null)
-	        {
-	            level = loaded;
-	            selKind = KIND_NONE;
-	            selIndex = -1;
-	            undoStack = [];
-	            redoStack = [];
-	            rebuildObjects();
-	            modified = false;
-	            refreshInfo();
-	            say("Level loaded from file.");
-	        }
-	        else say("Invalid .ellawy level file.");
-	    });
-	    dialog.onCancel.add(function() say("Load cancelled."));
-	    var filter:String = "*.ellawy";
-	    dialog.open(filter, null, "Load Ellawy Level");
-	    #else
-	    StageData.currentAct = act;
-	    var loaded = LevelBin.load(levelName);
-	    if (loaded == null) { say("Could not load level " + levelName + " (act " + act + ")."); return; }
-	    level = loaded;
-	    selKind = KIND_NONE;
-	    selIndex = -1;
-	    undoStack = [];
-	    redoStack = [];
-	    rebuildObjects();
-	    modified = false;
-	    refreshInfo();
-	    say("Level reloaded from disk.");
-	    #end
+		if (!confirmDiscard()) return;
+		#if (sys && !mobile)
+		var dialog = new FileDialog();
+		dialog.onOpen.add(function(bytes:Bytes) {
+			var content = bytes.toString();
+			var loaded = StageData.parseEllawyLevel(levelName, content);
+			if (loaded != null)
+			{
+				level = loaded;
+				selKind = KIND_NONE;
+				selIndex = -1;
+				undoStack = [];
+				redoStack = [];
+				rebuildObjects();
+				modified = false;
+				refreshInfo();
+				say("Level loaded from file.");
+			}
+			else say("Invalid .ellawy level file.");
+		});
+		dialog.onCancel.add(function() say("Load cancelled."));
+		var filter:String = "*.ellawy";
+		dialog.open(filter, null, "Load Ellawy Level");
+		#else
+		StageData.currentAct = act;
+		var loaded = LevelBin.load(levelName);
+		if (loaded == null) { say("Could not load level " + levelName + " (act " + act + ")."); return; }
+		level = loaded;
+		selKind = KIND_NONE;
+		selIndex = -1;
+		undoStack = [];
+		redoStack = [];
+		rebuildObjects();
+		modified = false;
+		refreshInfo();
+		say("Level reloaded from disk.");
+		#end
 	}
 
 	private function playTest():Void
@@ -1286,17 +1241,13 @@ class LevelEditorState extends GameState
 		#if ios
 		say("Playtest isn't available on iOS (it needs a direct save).");
 		#else
-		if (!saveLevel()) return;
+		if (!saveLevelDirect()) return;
 		PlayState.curStage = levelName;
 		StageData.currentAct = act;
 		PlayState.fromEditor = true;
 		GameState.switchState(new PlayState());
 		#end
 	}
-
-	// ------------------------------------------------------------------
-	// Input
-	// ------------------------------------------------------------------
 
 	private function overUi(x:Float, y:Float):Bool
 	{
@@ -1309,19 +1260,45 @@ class LevelEditorState extends GameState
 		ptrJustDown = false;
 		ptrJustUp = false;
 		ptrDown = false;
+
 		#if FLX_TOUCH
+		var active:Array<flixel.input.touch.FlxTouch> = [];
 		for (t in FlxG.touches.list)
+			if (t.pressed || t.justPressed || t.justReleased) active.push(t);
+
+		if (active.length >= 2)
 		{
+			var a = active[0];
+			var b = active[1];
+			var dx:Float = a.screenX - b.screenX;
+			var dy:Float = a.screenY - b.screenY;
+			var dist:Float = Math.sqrt(dx * dx + dy * dy);
+			if (pinchDist > 0 && dist > 0) zoomAt(dist / pinchDist, (a.screenX + b.screenX) / 2, (a.screenY + b.screenY) / 2);
+			pinchDist = dist;
+			dragMode = DRAG_NONE;
+			ghost.visible = false;
+			touchLatch = 0.35;
+			wasPtrDown = false;
+			return;
+		}
+		pinchDist = 0;
+
+		if (active.length == 1)
+		{
+			var t = active[0];
 			ptrX = t.screenX;
 			ptrY = t.screenY;
 			ptrDown = t.pressed;
 			ptrJustDown = t.justPressed;
 			ptrJustUp = t.justReleased;
 			usedTouch = true;
-			break;
+			touchLatch = 0.35;
 		}
 		#end
-		if (!usedTouch)
+
+		if (touchLatch > 0) touchLatch -= FlxG.elapsed;
+
+		if (!usedTouch && touchLatch <= 0)
 		{
 			ptrX = FlxG.mouse.screenX;
 			ptrY = FlxG.mouse.screenY;
@@ -1329,9 +1306,10 @@ class LevelEditorState extends GameState
 			ptrJustDown = FlxG.mouse.justPressed;
 			ptrJustUp = FlxG.mouse.justReleased;
 		}
+
 		panHeld = FlxG.keys.pressed.SPACE;
 		#if FLX_MOUSE_ADVANCED
-		if (!usedTouch)
+		if (!usedTouch && touchLatch <= 0)
 		{
 			ptrJustDown = ptrJustDown || FlxG.mouse.justPressedMiddle || FlxG.mouse.justPressedRight;
 			ptrDown = ptrDown || FlxG.mouse.pressedMiddle || FlxG.mouse.pressedRight;
@@ -1339,68 +1317,71 @@ class LevelEditorState extends GameState
 			panHeld = panHeld || FlxG.mouse.pressedMiddle || FlxG.mouse.pressedRight;
 		}
 		#end
+
+		if (wasPtrDown && !ptrDown && !ptrJustUp) ptrJustUp = true;
+		wasPtrDown = ptrDown && !ptrJustUp;
 	}
 
 	private function handleKeys(elapsed:Float):Void
 	{
-	    if (controls.BACK) { leaveEditor(); return; }
-	    var ctrl:Bool = FlxG.keys.pressed.CONTROL;
-	
-	    if (ctrl)
-	    {
-	        if (FlxG.keys.justPressed.S) saveLevel();
-	        if (FlxG.keys.justPressed.Z) { if (FlxG.keys.pressed.SHIFT) redo(); else undo(); }
-	        if (FlxG.keys.justPressed.Y) redo();
-	    }
-	    else
-	    {
-	        var speed:Float = 700 / zoom * elapsed;
-	        if (FlxG.keys.pressed.LEFT || FlxG.keys.pressed.A) { viewX -= speed; gridDirty = true; layoutDirty = true; }
-	        if (FlxG.keys.pressed.RIGHT || FlxG.keys.pressed.D) { viewX += speed; gridDirty = true; layoutDirty = true; }
-	        if (FlxG.keys.pressed.UP || FlxG.keys.pressed.W) { viewY -= speed; gridDirty = true; layoutDirty = true; }
-	        if (FlxG.keys.pressed.DOWN || FlxG.keys.pressed.S) { viewY += speed; gridDirty = true; layoutDirty = true; }
-	        if (FlxG.keys.justPressed.G) { gridOn = !gridOn; gridDirty = true; refreshToggles(); }
-	        if (FlxG.keys.justPressed.ONE) setTab(TAB_BUILD);
-	        if (FlxG.keys.justPressed.TWO) setTab(TAB_EDIT);
-	        if (FlxG.keys.justPressed.THREE) setTab(TAB_DELETE);
-	        if (FlxG.keys.justPressed.FOUR) setTab(TAB_LEVEL);
-	    }
-	    if (FlxG.keys.justPressed.DELETE) deleteSelected();
-	    if (FlxG.keys.justPressed.F5) playTest();
-	    if (FlxG.keys.justPressed.PLUS) zoomAt(1.25, FlxG.width / 2, panelY / 2);
-	    if (FlxG.keys.justPressed.MINUS) zoomAt(0.8, FlxG.width / 2, panelY / 2);
+		if (controls.BACK #if android || FlxG.android.justReleased.BACK #end) { leaveEditor(); return; }
+		var ctrl:Bool = FlxG.keys.pressed.CONTROL;
+
+		if (ctrl)
+		{
+			if (FlxG.keys.justPressed.S) saveLevel();
+			if (FlxG.keys.justPressed.Z) { if (FlxG.keys.pressed.SHIFT) redo(); else undo(); }
+			if (FlxG.keys.justPressed.Y) redo();
+		}
+		else
+		{
+			var speed:Float = 700 / zoom * elapsed;
+			if (FlxG.keys.pressed.LEFT || FlxG.keys.pressed.A) { viewX -= speed; gridDirty = true; layoutDirty = true; }
+			if (FlxG.keys.pressed.RIGHT || FlxG.keys.pressed.D) { viewX += speed; gridDirty = true; layoutDirty = true; }
+			if (FlxG.keys.pressed.UP || FlxG.keys.pressed.W) { viewY -= speed; gridDirty = true; layoutDirty = true; }
+			if (FlxG.keys.pressed.DOWN || FlxG.keys.pressed.S) { viewY += speed; gridDirty = true; layoutDirty = true; }
+			if (FlxG.keys.justPressed.G) { gridOn = !gridOn; gridDirty = true; refreshToggles(); }
+			if (FlxG.keys.justPressed.ONE) setTab(TAB_BUILD);
+			if (FlxG.keys.justPressed.TWO) setTab(TAB_EDIT);
+			if (FlxG.keys.justPressed.THREE) setTab(TAB_DELETE);
+			if (FlxG.keys.justPressed.FOUR) setTab(TAB_LEVEL);
+		}
+		if (FlxG.keys.justPressed.DELETE) deleteSelected();
+		if (FlxG.keys.justPressed.F5) playTest();
+		if (FlxG.keys.justPressed.PLUS) zoomAt(1.25, FlxG.width / 2, panelY / 2);
+		if (FlxG.keys.justPressed.MINUS) zoomAt(0.8, FlxG.width / 2, panelY / 2);
 	}
-	
+
 	private function handlePointer():Void
 	{
-	    if (FlxG.mouse.wheel != 0 && !overUi(ptrX, ptrY))
-	        zoomAt(FlxG.mouse.wheel > 0 ? 1.15 : 1 / 1.15, ptrX, ptrY);
-	
-	    if (ptrJustDown)
-	    {
-	        pressedUi = false;
-	        for (b in buttons)
-	        {
-	            if (b.visible && b.contains(ptrX, ptrY))
-	            {
-	                b.onClick();
-	                pressedUi = true;
-	                break;
-	            }
-	        }
-	        if (!pressedUi && overUi(ptrX, ptrY)) pressedUi = true;
-	        if (!pressedUi) beginDrag();
-	    }
-	    else if (ptrDown && dragMode != DRAG_NONE)
-	        continueDrag();
-	
-	    if (ptrJustUp)
-	    {
-	        if (dragMode != DRAG_NONE) endDrag();
-	        pressedUi = false;
-	    }
-	    lastPtrX = ptrX;
-	    lastPtrY = ptrY;
+		if (FlxG.mouse.wheel != 0 && !overUi(ptrX, ptrY))
+			zoomAt(FlxG.mouse.wheel > 0 ? 1.15 : 1 / 1.15, ptrX, ptrY);
+
+		if (ptrJustDown)
+		{
+			pressedUi = false;
+			for (b in buttons)
+			{
+				if (b.visible && b.contains(ptrX, ptrY))
+				{
+					b.onClick();
+					pressedUi = true;
+					break;
+				}
+			}
+			if (!pressedUi && overUi(ptrX, ptrY)) pressedUi = true;
+			if (!pressedUi) beginDrag();
+		}
+		else if (ptrDown && dragMode != DRAG_NONE)
+			continueDrag();
+
+		if (ptrJustUp)
+		{
+			if (dragMode != DRAG_NONE) endDrag();
+			pressedUi = false;
+		}
+		lastPtrX = ptrX;
+		lastPtrY = ptrY;
 	}
 
 	private function beginDrag():Void
@@ -1487,27 +1468,26 @@ class LevelEditorState extends GameState
 
 	override public function update(elapsed:Float):Void
 	{
-	    super.update(elapsed);
-	    readPointer();
-	    handlePointer();
-	    handleKeys(elapsed);
-	
-	    if (statusTimer > 0)
-	    {
-	        statusTimer -= elapsed;
-	        if (statusTimer <= 0) statusText.text = "";
-	    }
-	    if (discardArmed)
-	    {
-	        discardTimer -= elapsed;
-	        if (discardTimer <= 0) discardArmed = false;
-	    }
-	    if (gridDirty) { redrawGrid(); gridDirty = false; }
-	    if (layoutDirty) { layoutWorld(); layoutDirty = false; }
+		super.update(elapsed);
+		readPointer();
+		handlePointer();
+		handleKeys(elapsed);
+
+		if (statusTimer > 0)
+		{
+			statusTimer -= elapsed;
+			if (statusTimer <= 0) statusText.text = "";
+		}
+		if (discardArmed)
+		{
+			discardTimer -= elapsed;
+			if (discardTimer <= 0) discardArmed = false;
+		}
+		if (gridDirty) { redrawGrid(); gridDirty = false; }
+		if (layoutDirty) { layoutWorld(); layoutDirty = false; }
 	}
 }
 
-/** Minimal button: background + centred label, hit-tested manually in screen space. */
 class EdButton
 {
 	public var bg:FlxSprite;

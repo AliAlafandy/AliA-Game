@@ -4,6 +4,7 @@ import flixel.FlxG;
 import flixel.FlxSprite;
 import flixel.text.FlxText;
 import flixel.util.FlxColor;
+import flixel.util.FlxTimer;
 import flixel.tweens.FlxTween;
 import flixel.tweens.FlxEase;
 import flixel.group.FlxGroup.FlxTypedGroup;
@@ -18,6 +19,8 @@ class EditorState extends GameState
 	private var footer:FlxText;
 	private var optionButtons:Array<AUIButton> = [];
 	private var optionLabels:Array<FlxText> = [];
+	private var choosing:Bool = false;
+	private var flashOverlay:FlxSprite;
 
 	#if mobile
 	public var manager:MobileInputManager;
@@ -54,8 +57,8 @@ class EditorState extends GameState
 
 		options = [
 			{label:"LEVEL EDITOR", description:"Build scenes, place objects and configure level data.", action:openLevelEditor},
-			{label:"CHARACTER EDITOR", description:"Preview and configure character properties.", action:openCharacterEditor},
-			{label:"ANIMATION EDITOR", description:"Create and preview sprite animations and frame timing.", action:openAnimationEditor}
+			{label:"CHARACTER / ANIMATION EDITOR", description:"Configure characters and create, preview and time sprite animations.", action:openCharacterEditor},
+			{label:"CUTSCENE EDITOR", description:"Build cutscenes from dialogue, backgrounds, sounds and effects.", action:openCutsceneEditor}
 		];
 
 		descriptions = new FlxTypedGroup<FlxText>();
@@ -67,12 +70,9 @@ class EditorState extends GameState
 		{
 			var y = 154 + i * (cardH + 10);
 			var option = options[i];
-			var button = new AUIButton(22, y, cardW, cardH, option.label, function() {
-				FlxG.sound.play(Paths.sound("confirm_sound"));
-				option.action();
-			});
-			// Keep hit testing in AUIButton, but render labels as state-level
-			// text objects so they are not clipped by FlxSpriteGroup bounds.
+			var index = i;
+
+			var button = new AUIButton(22, y, cardW, cardH, option.label, function() chooseOption(index));
 			button.caption.visible = false;
 			optionButtons.push(button);
 			add(button);
@@ -88,6 +88,10 @@ class EditorState extends GameState
 			descriptions.add(desc);
 		}
 
+		flashOverlay = new FlxSprite().makeGraphic(FlxG.width, FlxG.height, FlxColor.WHITE);
+		flashOverlay.alpha = 0;
+		add(flashOverlay);
+
 		footer = new FlxText(20, FlxG.height - 32, FlxG.width - 40, "UP / DOWN  SELECT     ENTER  OPEN     BACK  MENU", 12);
 		footer.setFormat(null, 12, 0xFF8798AE, CENTER);
 		add(footer);
@@ -102,9 +106,29 @@ class EditorState extends GameState
 	override public function update(elapsed:Float):Void
 	{
 		super.update(elapsed);
+		if (choosing) return;
+
 		if (controls.GAME_UP_P) moveSelection(-1);
 		else if (controls.GAME_DOWN_P) moveSelection(1);
-		if (controls.ACCEPT) options[selectedIndex].action();
+
+		#if !mobile
+		if (FlxG.mouse.justMoved)
+		{
+			for (i in 0...optionButtons.length)
+			{
+				var b = optionButtons[i].background;
+				if (i != selectedIndex && FlxG.mouse.x >= b.x && FlxG.mouse.x <= b.x + b.width && FlxG.mouse.y >= b.y && FlxG.mouse.y <= b.y + b.height)
+				{
+					selectedIndex = i;
+					FlxG.sound.play(Paths.sound("scroll_sound"));
+					refreshSelection();
+					break;
+				}
+			}
+		}
+		#end
+
+		if (controls.ACCEPT) chooseOption(selectedIndex);
 		if (controls.BACK) GameState.switchState(new MenuState());
 	}
 
@@ -115,6 +139,37 @@ class EditorState extends GameState
 		refreshSelection();
 	}
 
+	private function chooseOption(index:Int):Void
+	{
+		if (choosing) return;
+		choosing = true;
+		selectedIndex = index;
+		refreshSelection();
+		FlxG.sound.play(Paths.sound("confirm_sound"));
+
+		var chosen = optionButtons[index];
+		FlxTween.cancelTweensOf(chosen);
+		FlxTween.cancelTweensOf(chosen.background);
+		chosen.background.color = 0xFF4C8CC0;
+		FlxTween.tween(chosen.background, {alpha: 1}, 0.08);
+		FlxTween.tween(chosen, {x: chosen.x + 18}, 0.12, {ease: FlxEase.quadOut, type: FlxTweenType.PINGPONG});
+
+		flashOverlay.alpha = 0.25;
+		FlxTween.tween(flashOverlay, {alpha: 0}, 0.3);
+
+		for (i in 0...optionButtons.length)
+		{
+			if (i == index) continue;
+			FlxTween.cancelTweensOf(optionButtons[i].background);
+			FlxTween.tween(optionButtons[i].background, {alpha: 0.08}, 0.25);
+			FlxTween.tween(optionLabels[i], {alpha: 0.12}, 0.25);
+			FlxTween.tween(descriptions.members[i], {alpha: 0.08}, 0.25);
+		}
+		FlxTween.tween(optionLabels[index].scale, {x: 1.08, y: 1.08}, 0.14, {ease: FlxEase.backOut});
+
+		new FlxTimer().start(0.45, function(_:FlxTimer) options[index].action());
+	}
+
 	private function refreshSelection():Void
 	{
 		for (i in 0...optionButtons.length)
@@ -122,8 +177,6 @@ class EditorState extends GameState
 			var active = i == selectedIndex;
 			optionButtons[i].background.color = active ? 0xFF315A7C : 0xFF202B3A;
 			optionButtons[i].background.alpha = active ? 0.65 : 0.28;
-			// Card titles are rendered as standalone FlxText objects; the AUIButton
-			// captions stay hidden and are used only for click/touch hit testing.
 			if (optionLabels[i] != null)
 			{
 				optionLabels[i].color = active ? FlxColor.YELLOW : FlxColor.WHITE;
@@ -145,7 +198,7 @@ class EditorState extends GameState
 
 	private function openLevelEditor():Void GameState.switchState(new LevelEditorState());
 	private function openCharacterEditor():Void GameState.switchState(new CharacterEditorState());
-	private function openAnimationEditor():Void GameState.switchState(new AnimationEditorState());
+	private function openCutsceneEditor():Void GameState.switchState(new CutsceneEditorState());
 }
 
 typedef EditorOption =
