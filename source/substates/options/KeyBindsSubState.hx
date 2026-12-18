@@ -8,6 +8,11 @@ import flixel.text.FlxText;
 import flixel.util.FlxColor;
 import data.controls.GameKeys;
 
+/**
+ * PC key bindings for gameplay (PlayState reads them through GameKeys).
+ * UP/DOWN: choose action   LEFT/RIGHT: choose slot   ENTER or click: rebind
+ * BACKSPACE/DELETE: clear slot   ESC: cancel / close (saves)
+ */
 class KeyBindsSubState extends FlxSubState
 {
 	private var rows:Array<String> = [];
@@ -40,7 +45,6 @@ class KeyBindsSubState extends FlxSubState
 
 		text = new FlxText(0, top, FlxG.width, '', 20);
 		text.setFormat(null, 20, FlxColor.WHITE, CENTER);
-		text.lineSpacing = 8;
 		add(text);
 
 		help = new FlxText(0, FlxG.height - 56, FlxG.width, '', 14);
