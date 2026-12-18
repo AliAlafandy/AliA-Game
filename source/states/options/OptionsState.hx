@@ -8,14 +8,7 @@ import states.MenuState;
 class OptionsState extends GameState
 {
     private var selected:Int = 0;
-
-    private final options:Array<String> = [
-        'Data',
-		'Controls',
-		'Graphics',
-		'Audio',
-		'Gameplay',
-    ];
+    private var options:Array<String> = [];
 
 	public var bg:FlxSprite;
     private var text:FlxText;
@@ -25,7 +18,13 @@ class OptionsState extends GameState
 			case 'Data':
 				openSubState(new substates.options.DataSubState());
 			case 'Controls':
+				#if mobile
 				openSubState(new substates.options.ControlsSubState());
+				#else
+				openSubState(new substates.options.KeyBindsSubState());
+				#end
+			case 'Edit Controls':
+				GameState.switchState(new states.options.MobileControlsEditorState());
 			case 'Graphics':
 				openSubState(new substates.options.GraphicsSubState());
 			case 'Audio':
@@ -39,6 +38,12 @@ class OptionsState extends GameState
     {
         super.create();
 
+        options = ['Data', 'Controls'];
+        #if mobile
+        options.push('Edit Controls');
+        #end
+        options = options.concat(['Graphics', 'Audio', 'Gameplay']);
+
         bg = new FlxSprite(0, 0).loadGraphic(Paths.image('menus/Options/background'));
 		add(bg);
 
@@ -48,10 +53,10 @@ class OptionsState extends GameState
 
 		refresh();
 
-		/*#if mobile
-		addCustomDPad('EXITE', 'MENU');
+		#if mobile
+		addCustomDPad("NONE", "BACK");
 		addCustomDPadCam();
-		#end*/
+		#end
     }
 
 	override function closeSubState() {
@@ -67,6 +72,7 @@ class OptionsState extends GameState
 		#if mobile
 		removeCustomDPad();
 		addCustomDPad("NONE", "BACK");
+		addCustomDPadCam();
 		#end
 	}
 
@@ -144,8 +150,6 @@ class OptionsState extends GameState
 			var prefix2:String = i == selected ? ' <' : '';
             output += prefix + options[i] + prefix2 + '\n';
         }
-
-        // output += '\nUP / DOWN - Select\nENTER - Open\nESC - Back';
 
         text.text = output;
         text.screenCenter();
