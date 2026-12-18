@@ -17,6 +17,12 @@ import sys.FileSystem;
 import sys.io.File;
 #end
 
+/**
+ * Cutscene Editor. A cutscene is a list of steps saved as assets/cutscenes/<name>.json:
+ *   dialogue (speaker + text), background (image key), music, sound, wait, fade in/out, shake.
+ * Select a step on the left, edit it on the right, press PLAY to preview with CutsceneSubState.
+ * Text boxes open the on-screen keyboard on mobile (MobileKeyboard).
+ */
 class CutsceneEditorState extends GameState
 {
 	private var data:CutsceneData;
@@ -78,7 +84,7 @@ class CutsceneEditorState extends GameState
 		add(status);
 
 		var y:Float = FlxG.height - 64;
-		var bw:Float = 78;
+		var bw:Int = 78;
 		var buttons:Array<{l:String, f:Void->Void}> = [
 			{l: "ADD", f: addStep}, {l: "REMOVE", f: removeStep}, {l: "UP", f: function() moveStep(-1)}, {l: "DOWN", f: function() moveStep(1)},
 			{l: "TYPE >", f: cycleType}, {l: "TIME -", f: function() changeTime(-0.25)}, {l: "TIME +", f: function() changeTime(0.25)},
@@ -110,6 +116,8 @@ class CutsceneEditorState extends GameState
 		add(t);
 		return t;
 	}
+
+	// ---------------------------------------------------------------- data
 
 	private function newCutscene():Void
 	{
@@ -229,6 +237,8 @@ class CutsceneEditorState extends GameState
 		status.text = t;
 	}
 
+	// ---------------------------------------------------------------- ui sync
+
 	private function readInputs():Void
 	{
 		if (syncing) return;
@@ -321,7 +331,7 @@ class CutsceneEditorState extends GameState
 			}
 		#end
 
-		if (typingNow()) return;
+		if (typingNow()) return; // never trigger shortcuts while typing
 
 		if (controls.GAME_UP_P) selectRow(selected - 1);
 		else if (controls.GAME_DOWN_P) selectRow(selected + 1);

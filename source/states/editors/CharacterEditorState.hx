@@ -14,6 +14,12 @@ import sys.io.File;
 #end
 using StringTools;
 
+/**
+ * Character + Animation workspace in one screen.
+ *   CHARACTER mode: pick a character file, preview scale / flip, save.
+ *   ANIMATION mode: pick an animation of that character, change FPS / loop, add / remove, save.
+ * Switch mode with the MODE button or TAB. Replaces the separate AnimationEditorState.
+ */
 class CharacterEditorState extends GameState
 {
 	private static inline var MODE_CHARACTER:Int = 0;
@@ -28,6 +34,7 @@ class CharacterEditorState extends GameState
 	private var rows:FlxTypedGroup<FlxSprite>;
 	private var rowLabels:FlxTypedGroup<FlxText>;
 	private var listBox:AUIBox;
+	private var listTitle:FlxText;
 	private var preview:FlxSprite;
 	private var nameLabel:FlxText;
 	private var details:FlxText;
@@ -56,8 +63,11 @@ class CharacterEditorState extends GameState
 		add(title);
 
 		var leftW = Std.int(FlxG.width * 0.34);
-		listBox = new AUIBox(10, 64, leftW, FlxG.height - 130, "CHARACTERS");
+		listBox = new AUIBox(10, 64, leftW, FlxG.height - 130, "");
 		add(listBox);
+		listTitle = new FlxText(20, 68, leftW - 20, "CHARACTERS", 12);
+		listTitle.setFormat(null, 12, 0xFFB7C5D8, LEFT);
+		add(listTitle);
 		add(new AUIBox(leftW + 20, 64, FlxG.width - leftW - 30, FlxG.height - 130, "PREVIEW"));
 		rows = new FlxTypedGroup<FlxSprite>();
 		rowLabels = new FlxTypedGroup<FlxText>();
@@ -133,13 +143,15 @@ class CharacterEditorState extends GameState
 		for (b in charButtons) { b.visible = !anim; b.active = !anim; }
 		for (b in animButtons) { b.visible = anim; b.active = anim; }
 		modeButton.caption.text = anim ? "MODE: ANIMATION" : "MODE: CHARACTER";
-		try { listBox.caption.text = anim ? "ANIMATIONS" : "CHARACTERS"; } catch (e:Dynamic) {}
+		listTitle.text = anim ? "ANIMATIONS" : "CHARACTERS";
 		status.text = anim
 			? "UP/DOWN Animation | LEFT/RIGHT FPS | L Loop | N Add | DEL Remove | S Save | TAB Character mode | BACK Return"
 			: "UP/DOWN Character | LEFT/RIGHT Scale | F Flip | S Save | TAB Animation mode | BACK Return";
 		refreshList();
 		refreshPreview();
 	}
+
+	// ---------------------------------------------------------------- files
 
 	private function scan():Void
 	{
@@ -205,6 +217,8 @@ class CharacterEditorState extends GameState
 		#end
 	}
 
+	// ---------------------------------------------------------------- list
+
 	private function listCount():Int
 	{
 		return mode == MODE_CHARACTER ? paths.length : animations.length;
@@ -243,6 +257,8 @@ class CharacterEditorState extends GameState
 		if (mode == MODE_CHARACTER) loadCharacter(index);
 		else if (index >= 0 && index < animations.length) { selectedAnimation = index; refreshList(); refreshPreview(); }
 	}
+
+	// ---------------------------------------------------------------- preview
 
 	private function refreshPreview():Void
 	{
@@ -297,6 +313,8 @@ class CharacterEditorState extends GameState
 		add(preview);
 	}
 
+	// ---------------------------------------------------------------- edit actions
+
 	private function adjustScale(amount:Float):Void
 	{
 		previewScale = Math.max(0.2, Math.min(3, previewScale + amount));
@@ -349,6 +367,7 @@ class CharacterEditorState extends GameState
 		if (characterData == null || paths.length == 0) { status.text = "No character loaded."; return; }
 		try
 		{
+			// character mode: bake the preview scale into the first animation (same as the old Character editor)
 			if (mode == MODE_CHARACTER && animations.length > 0 && previewScale != 1)
 			{
 				var baseScale = fieldFloat(animations[0], "scale", 1);
@@ -393,6 +412,8 @@ class CharacterEditorState extends GameState
 		var value:Dynamic = Reflect.field(data, key);
 		return value != null && (cast value:Array<Dynamic>).length > index ? Std.string((cast value:Array<Dynamic>)[index]) : "0";
 	}
+
+	// ---------------------------------------------------------------- input
 
 	override public function update(elapsed:Float):Void
 	{
