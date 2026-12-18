@@ -4,6 +4,10 @@ import flixel.addons.ui.FlxUIState;
 import flixel.addons.transition.FlxTransitionableState;
 import flixel.FlxState;
 
+#if mobile
+import mobile.controls.MobileLayout;
+#end
+
 class GameState extends FlxUIState
 {
 	public var controls(get, never):Controls;
@@ -43,7 +47,7 @@ class GameState extends FlxUIState
 		if (customDPad != null) return;
 
 		customDPad = new CustomDPad(DPad, Action);
-		// customDPad.visible = true;
+		MobileLayout.apply(customDPad);
 		add(customDPad);
 	}
 
@@ -70,7 +74,9 @@ class GameState extends FlxUIState
 			case 2:
 				mobileControls = MobileData.getTouchPadCustom(new TouchPad('RIGHT_FULL', 'NONE'));
 			case 3:
-				mobileControls = new CustomDPad('EXITE', 'FULL');
+				var fullPad = new CustomDPad('EXITE', 'FULL');
+				MobileLayout.apply(fullPad);
+				mobileControls = fullPad;
 				isCustomDPad = true;
 			default:
 				mobileControls = new TouchPad('RIGHT_FULL', 'NONE');
@@ -160,6 +166,8 @@ class GameState extends FlxUIState
 		var skip:Bool = FlxTransitionableState.skipNextTransOut;
 
 		super.create();
+
+		MobileKeyboard.init();
 
 		if (!skip)
 		{

@@ -2,6 +2,10 @@ package data.backend;
 
 import flixel.FlxSubState;
 
+#if mobile
+import mobile.controls.MobileLayout;
+#end
+
 class GameSubState extends FlxSubState
 {
 	public static var instance:GameSubState;
@@ -9,9 +13,9 @@ class GameSubState extends FlxSubState
 	public function new()
 	{
 		instance = this;
-        #if mobile
+		#if mobile
 		controls.isInSubstate = true;
-        #end
+		#end
 		super();
 	}
 	private var controls(get, never):Controls;
@@ -19,7 +23,7 @@ class GameSubState extends FlxSubState
 	inline function get_controls():Controls
 		return data.controls.Controls.instance;
 
-    #if mobile
+	#if mobile
 	public var touchPad:TouchPad;
 	public var touchPadCam:FlxCamera;
 	
@@ -49,6 +53,7 @@ class GameSubState extends FlxSubState
 	public function addCustomDPad(DPad:String, Action:String):Void
 	{
 		customDPad = new CustomDPad(DPad, Action);
+		MobileLayout.apply(customDPad); // saved position / scale from Options > Controls
 		// customDPad.visible = true;
 		add(customDPad);
 	}
@@ -107,7 +112,9 @@ class GameSubState extends FlxSubState
 			case 2:
 				mobileControls = MobileData.getTouchPadCustom(new TouchPad('RIGHT_FULL', 'NONE'));
 			case 3:
-				mobileControls = new mobile.controls.CustomDPad('EXITE', 'FULL');
+				var fullPad = new mobile.controls.CustomDPad('EXITE', 'FULL');
+				MobileLayout.apply(fullPad);
+				mobileControls = fullPad;
 				isCustomDPad = true;
 		}
 
@@ -140,16 +147,23 @@ class GameSubState extends FlxSubState
 			mobileControlsCam = FlxDestroyUtil.destroy(mobileControlsCam);
 		}
 	}
-    #end
+	#end
+
+	override function create()
+	{
+		super.create();
+
+		MobileKeyboard.init();
+	}
 
 	override function destroy()
 	{
-        #if mobile
+		#if mobile
 		controls.isInSubstate = false;
 		removeTouchPad();
 		removeCustomDPad();
 		removeMobileControls();
-        #end
+		#end
 		
 		super.destroy();
 	}
