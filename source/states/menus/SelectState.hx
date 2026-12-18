@@ -246,7 +246,7 @@ class SelectState extends GameState
 			startAfterDelay(function() GameState.switchState(new CharacterState()));
 			return;
 		}
-.
+
 		if (!bindSlot(slot))
 		{
 			saveStatus = 'Could not open slot $slot';
